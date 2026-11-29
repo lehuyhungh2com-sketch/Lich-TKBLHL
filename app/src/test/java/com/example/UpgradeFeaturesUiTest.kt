@@ -929,24 +929,24 @@ class UpgradeFeaturesUiTest {
     @Test
     fun updateBannerAndDialog_showVersionDiffAndChangelogBullets() {
         val updateInfo = com.example.data.repository.AppUpdateInfo(
-            versionCode = 8,
-            versionName = "3.6",
-            title = "Phiên bản 3.6",
+            versionCode = 99,
+            versionName = "9.9",
+            title = "Phiên bản 9.9",
             publishedDateLabel = "05/12/2026",
-            apkDownloadUrl = "https://example.com/v3.6.apk",
-            apkFileName = "Lich-TKB-LHL-v3.6-vc8.apk",
+            apkDownloadUrl = "https://example.com/v9.9.apk",
+            apkFileName = "Lich-TKB-LHL-v9.9-vc99.apk",
             apkSizeBytes = 25_165_824L,
             releasePageUrl = "https://github.com/lehuyhungh2com-sketch/Lich-TKBLHL/releases",
             changelogSections = listOf(
                 com.example.data.repository.VersionChangelogSection(
-                    versionName = "3.6",
-                    versionCode = 8,
+                    versionName = "9.9",
+                    versionCode = 99,
                     publishedDateLabel = "05/12/2026",
                     items = listOf("Cải tiến hiển thị Lịch công tác", "Sửa lỗi múi giờ thông báo")
                 ),
                 com.example.data.repository.VersionChangelogSection(
-                    versionName = "3.5",
-                    versionCode = 7,
+                    versionName = "9.8",
+                    versionCode = 98,
                     publishedDateLabel = "01/12/2026",
                     items = listOf("Tối ưu tốc độ đồng bộ TKB")
                 )
@@ -983,7 +983,7 @@ class UpgradeFeaturesUiTest {
         }
 
         composeRule.onNodeWithTag("app_update_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("Có phiên bản mới 3.6").assertIsDisplayed()
+        composeRule.onNodeWithText("Có phiên bản mới 9.9").assertIsDisplayed()
         composeRule.onNodeWithTag("app_update_banner_button").performClick()
         org.junit.Assert.assertTrue(openClicked)
 
@@ -991,9 +991,9 @@ class UpgradeFeaturesUiTest {
         composeRule.onAllNodesWithText("Cập nhật phiên bản mới").assertCountEquals(2)
         composeRule.onAllNodesWithText("Cập nhật phiên bản mới")[0].assertIsDisplayed()
         composeRule.onNodeWithText("v${BuildConfig.VERSION_NAME}").assertIsDisplayed()
-        composeRule.onAllNodesWithText("v3.6").assertCountEquals(2)
-        composeRule.onAllNodesWithText("v3.6")[0].assertIsDisplayed()
-        composeRule.onNodeWithText("v3.5").assertIsDisplayed()
+        composeRule.onAllNodesWithText("v9.9").assertCountEquals(2)
+        composeRule.onAllNodesWithText("v9.9")[0].assertIsDisplayed()
+        composeRule.onNodeWithText("v9.8").assertIsDisplayed()
         composeRule.onNodeWithText("Cải tiến hiển thị Lịch công tác").assertIsDisplayed()
         composeRule.onNodeWithText("Tối ưu tốc độ đồng bộ TKB").assertIsDisplayed()
         composeRule.onNodeWithTag("app_update_dialog_primary_button").assertIsDisplayed()
@@ -1020,7 +1020,7 @@ class UpgradeFeaturesUiTest {
         }
 
         composeRule.onNodeWithTag("timetable_lookup_button").performClick()
-        composeRule.onNodeWithTag("lookup_tab_free_teachers").performClick()
+        composeRule.onNodeWithTag("lookup_tab_teachers").performClick()
 
         // All 6 weekday pills (Thứ 2..Thứ 7) and all 5 period pills (Tiết 1..Tiết 5) are visible & distinct
         composeRule.onNodeWithTag("availability_day_T2").assertIsDisplayed()

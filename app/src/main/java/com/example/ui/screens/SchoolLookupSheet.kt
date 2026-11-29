@@ -25,19 +25,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Class
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.domain.model.Assignment
 import com.example.domain.model.PeriodLiveStatus
 import com.example.domain.model.ResolvedPeriod
@@ -72,6 +82,8 @@ import com.example.ui.components.SegmentedOptionBar
 import com.example.ui.components.StatusTagPill
 import com.example.ui.components.TimetableExportSheet
 import com.example.ui.theme.EmeraldLive
+import com.example.util.ZaloMessageHelper
+import com.example.util.ZaloSendOutcome
 
 /**
  * Offline school-wide lookup tool powered by already-synced Room data (zero extra Firestore reads):
@@ -198,7 +210,8 @@ fun SchoolLookupSheet(
                     selectedSlotId = selectedSwapSlotId,
                     onSelectSlot = { selectedSwapSlotId = it },
                     searchQuery = swapSearchQuery,
-                    onSearchChange = { swapSearchQuery = it }
+                    onSearchChange = { swapSearchQuery = it },
+                    onNotify = onNotify
                 )
 
                 else -> TeacherAvailabilityLookupContent(
@@ -736,8 +749,12 @@ private fun SwapSubstituteLookupContent(
     selectedSlotId: String?,
     onSelectSlot: (String) -> Unit,
     searchQuery: String,
-    onSearchChange: (String) -> Unit
+    onSearchChange: (String) -> Unit,
+    onNotify: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    var composerSuggestion by remember { mutableStateOf<SubstituteSuggestion?>(null) }
+
     val myPeriods = remember(uiState.allSelectedWeekPeriods, uiState.selectedWeekPeriods, uiState.currentTeacher?.id) {
         val teacherId = uiState.currentTeacher?.id
         val own = if (teacherId != null) {
@@ -907,9 +924,69 @@ private fun SwapSubstituteLookupContent(
         items(suggestions, key = { "swap_${it.teacher.id}" }) { item ->
             SubstituteSuggestionCard(
                 suggestion = item,
-                targetClassShort = targetCls
+                targetClassShort = targetCls,
+                onSendZaloNow = {
+                    val msg = TimetableCalculator.buildSubstituteZaloMessage(
+                        suggestion = item,
+                        targetPeriod = selectedPeriod,
+                        requesterName = uiState.currentTeacher?.name,
+                        weekNumber = uiState.selectedWeekNumber,
+                        schoolConfig = uiState.schoolConfig,
+                        weeks = uiState.weeks
+                    )
+                    when (ZaloMessageHelper.sendTextToZaloOrShare(context, msg)) {
+                        ZaloSendOutcome.OPENED_ZALO ->
+                            onNotify("Đã chép mẫu tin nhắn & mở Zalo để gửi cho ${item.teacher.name}.")
+                        ZaloSendOutcome.OPENED_SHARE_CHOOSER ->
+                            onNotify("Đã chép mẫu tin nhắn. Chọn ứng dụng để gửi cho ${item.teacher.name}.")
+                        ZaloSendOutcome.FAILED ->
+                            onNotify("Không mở được ứng dụng chia sẻ. Đã sao chép tin nhắn vào bộ nhớ tạm.")
+                    }
+                },
+                onOpenComposer = { composerSuggestion = item },
+                onCopyMessage = {
+                    val msg = TimetableCalculator.buildSubstituteZaloMessage(
+                        suggestion = item,
+                        targetPeriod = selectedPeriod,
+                        requesterName = uiState.currentTeacher?.name,
+                        weekNumber = uiState.selectedWeekNumber,
+                        schoolConfig = uiState.schoolConfig,
+                        weeks = uiState.weeks
+                    )
+                    if (ZaloMessageHelper.copyToClipboard(context, "Tin nhắn đổi tiết", msg)) {
+                        onNotify("Đã sao chép tin nhắn gửi ${item.teacher.name}.")
+                    }
+                }
             )
         }
+    }
+
+    composerSuggestion?.let { activeSuggestion ->
+        SubstituteMessagePreviewDialog(
+            suggestion = activeSuggestion,
+            targetPeriod = selectedPeriod,
+            requesterName = uiState.currentTeacher?.name,
+            weekNumber = uiState.selectedWeekNumber,
+            schoolConfig = uiState.schoolConfig,
+            weeks = uiState.weeks,
+            onDismiss = { composerSuggestion = null },
+            onSendZalo = { messageText ->
+                composerSuggestion = null
+                when (ZaloMessageHelper.sendTextToZaloOrShare(context, messageText)) {
+                    ZaloSendOutcome.OPENED_ZALO ->
+                        onNotify("Đã chép tin nhắn & mở Zalo để gửi cho ${activeSuggestion.teacher.name}.")
+                    ZaloSendOutcome.OPENED_SHARE_CHOOSER ->
+                        onNotify("Đã chép tin nhắn. Chọn ứng dụng để gửi cho ${activeSuggestion.teacher.name}.")
+                    ZaloSendOutcome.FAILED ->
+                        onNotify("Không mở được ứng dụng chia sẻ. Đã sao chép tin nhắn vào bộ nhớ tạm.")
+                }
+            },
+            onCopy = { messageText ->
+                if (ZaloMessageHelper.copyToClipboard(context, "Tin nhắn đổi tiết", messageText)) {
+                    onNotify("Đã sao chép nội dung tin nhắn.")
+                }
+            }
+        )
     }
 }
 
@@ -917,9 +994,13 @@ private fun SwapSubstituteLookupContent(
 @Composable
 private fun SubstituteSuggestionCard(
     suggestion: SubstituteSuggestion,
-    targetClassShort: String
+    targetClassShort: String,
+    onSendZaloNow: () -> Unit,
+    onOpenComposer: () -> Unit,
+    onCopyMessage: () -> Unit
 ) {
     val isPriority = suggestion.priorityScore > 0
+    val hasDirectSwap = suggestion.directSwapPeriod != null
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = if (isPriority) {
@@ -939,7 +1020,7 @@ private fun SubstituteSuggestionCard(
             .fillMaxWidth()
             .testTag("swap_suggestion_${suggestion.teacher.id}")
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1003,6 +1084,301 @@ private fun SubstituteSuggestionCard(
                             bg = MaterialTheme.colorScheme.tertiary,
                             fg = MaterialTheme.colorScheme.onTertiary
                         )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onSendZaloNow,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("swap_send_zalo_${suggestion.teacher.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (hasDirectSwap) "Gửi Zalo xin đổi" else "Gửi Zalo dạy thay",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenComposer,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("swap_edit_msg_${suggestion.teacher.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Soạn",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                IconButton(
+                    onClick = onCopyMessage,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("swap_copy_msg_${suggestion.teacher.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Sao chép tin nhắn",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SubstituteMessagePreviewDialog(
+    suggestion: SubstituteSuggestion,
+    targetPeriod: ResolvedPeriod,
+    requesterName: String?,
+    weekNumber: Int,
+    schoolConfig: com.example.domain.model.SchoolConfig,
+    weeks: List<com.example.domain.model.WeekInfo>,
+    onDismiss: () -> Unit,
+    onSendZalo: (String) -> Unit,
+    onCopy: (String) -> Unit
+) {
+    val canSwapMode = suggestion.directSwapPeriod != null
+    var mode by remember(suggestion.teacher.id, targetPeriod.slotId) {
+        mutableStateOf(
+            if (canSwapMode) TimetableCalculator.SubstituteMessageMode.SWAP
+            else TimetableCalculator.SubstituteMessageMode.COVER
+        )
+    }
+    var selectedReason by remember { mutableStateOf("") }
+    var messageText by remember(suggestion.teacher.id, targetPeriod.slotId) {
+        mutableStateOf(
+            TimetableCalculator.buildSubstituteZaloMessage(
+                suggestion = suggestion,
+                targetPeriod = targetPeriod,
+                requesterName = requesterName,
+                weekNumber = weekNumber,
+                schoolConfig = schoolConfig,
+                weeks = weeks,
+                mode = mode,
+                reason = selectedReason
+            )
+        )
+    }
+
+    fun regenerateMessage(
+        newMode: TimetableCalculator.SubstituteMessageMode,
+        newReason: String
+    ) {
+        mode = newMode
+        selectedReason = newReason
+        messageText = TimetableCalculator.buildSubstituteZaloMessage(
+            suggestion = suggestion,
+            targetPeriod = targetPeriod,
+            requesterName = requesterName,
+            weekNumber = weekNumber,
+            schoolConfig = schoolConfig,
+            weeks = weeks,
+            mode = newMode,
+            reason = newReason
+        )
+    }
+
+    val quickReasons = remember {
+        listOf(
+            "Họp chuyên môn",
+            "Đi công tác",
+            "Bận việc gia đình",
+            "Khám sức khỏe"
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .testTag("swap_message_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Soạn tin nhắn gửi Zalo",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Người nhận: ${suggestion.teacher.name}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Đóng")
+                    }
+                }
+
+                if (canSwapMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = mode == TimetableCalculator.SubstituteMessageMode.SWAP,
+                            onClick = {
+                                regenerateMessage(
+                                    TimetableCalculator.SubstituteMessageMode.SWAP,
+                                    selectedReason
+                                )
+                            },
+                            label = { Text("Xin đổi tiết") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = mode == TimetableCalculator.SubstituteMessageMode.COVER,
+                            onClick = {
+                                regenerateMessage(
+                                    TimetableCalculator.SubstituteMessageMode.COVER,
+                                    selectedReason
+                                )
+                            },
+                            label = { Text("Nhờ dạy thay") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Chọn nhanh lý do (tùy chọn):",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickReasons.forEach { reason ->
+                        val isChosen = selectedReason == reason
+                        FilterChip(
+                            selected = isChosen,
+                            onClick = {
+                                val next = if (isChosen) "" else reason
+                                regenerateMessage(mode, next)
+                            },
+                            label = { Text(reason) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = messageText,
+                    onValueChange = { messageText = it },
+                    label = { Text("Nội dung tin nhắn") },
+                    minLines = 6,
+                    maxLines = 10,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("swap_message_editor")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { onCopy(messageText) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("swap_dialog_copy_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Sao chép", maxLines = 1, softWrap = false)
+                    }
+
+                    Button(
+                        onClick = { onSendZalo(messageText) },
+                        enabled = messageText.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("swap_dialog_send_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Gửi sang Zalo", maxLines = 1, softWrap = false)
                     }
                 }
             }

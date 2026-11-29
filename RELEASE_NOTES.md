@@ -1,5 +1,9 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v3.6 (Build 8)
+- Bổ sung tính năng **Tạo nhanh tin nhắn Zalo xin đổi tiết / nhờ dạy thay** ngay trên thẻ giáo viên gợi ý trong mục Tra cứu & Đổi tiết.
+- Tự động soạn sẵn mẫu tin nhắn lịch sự, đầy đủ thông tin Tuần, Thứ/Ngày, Buổi, Tiết, giờ học, Lớp, Môn và gợi ý tiết đổi chéo; hỗ trợ **Gửi Zalo 1 chạm**, chỉnh sửa lý do nhanh hoặc sao chép nội dung.
+
 ## v3.5 (Build 7)
 - Cố định khóa ký số (keystore) cho các bản dựng từ GitHub Releases để các lần cập nhật sau cài đè trực tiếp ngay trong ứng dụng, không cần gỡ bản cũ.
 - Bổ sung kiểm tra tương thích chữ ký số trước khi cài đặt và hiển thị hướng dẫn chi tiết nếu bản trên máy dùng chữ ký cũ.

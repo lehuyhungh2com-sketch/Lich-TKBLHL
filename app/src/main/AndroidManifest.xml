@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries>
+        <package android:name="com.zing.zalo" />
+    </queries>
+
     <application
         android:name=".LhlTimetableApp"
         android:allowBackup="true"

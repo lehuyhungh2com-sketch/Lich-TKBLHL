@@ -220,7 +220,8 @@ data class SubstituteSuggestion(
     val teachesSameClass: Boolean,
     val sameDepartment: Boolean,
     val sameSubject: Boolean,
-    val swapSlotHint: String? = null
+    val swapSlotHint: String? = null,
+    val directSwapPeriod: ResolvedPeriod? = null
 ) {
     val priorityScore: Int
         get() = (if (teachesSameClass) 4 else 0) +

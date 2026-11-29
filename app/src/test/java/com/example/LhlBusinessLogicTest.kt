@@ -691,4 +691,98 @@ class LhlBusinessLogicTest {
         )
         org.junit.Assert.assertNull(alreadyLatest)
     }
+
+    @Test
+    fun buildSubstituteZaloMessage_formatsSwapAndCoverTemplatesAccurately() {
+        val requester = Teacher(
+            id = "gv-hung",
+            name = "Lê Huy Hùng",
+            shortName = "Hùng",
+            email = "h@lhl.vn",
+            department = "Toán-Tin",
+            mainSubject = "Tin học"
+        )
+        val recipient = Teacher(
+            id = "gv-lan",
+            name = "Nguyễn Thị Lan",
+            shortName = "Lan",
+            email = "lan@lhl.vn",
+            department = "KHXH",
+            mainSubject = "Ngữ văn"
+        )
+        val targetPeriod = ResolvedPeriod(
+            slotId = "s1",
+            week = 1,
+            day = "T2",
+            period = 2,
+            session = "morning",
+            classId = "7A1",
+            className = "Lớp 7A1",
+            subjectId = "sub-tin",
+            subjectName = "Tin học",
+            subjectShort = "Tin",
+            teacherId = "gv-hung",
+            teacherShortName = "Hùng",
+            room = "P201",
+            note = null,
+            customLabel = null,
+            startTime = VnTime(8, 0),
+            endTime = VnTime(8, 45)
+        )
+        val directSwapPeriod = targetPeriod.copy(
+            slotId = "s2",
+            day = "T4",
+            period = 3,
+            subjectId = "sub-van",
+            subjectName = "Ngữ văn",
+            subjectShort = "Văn",
+            teacherId = "gv-lan",
+            teacherShortName = "Lan",
+            startTime = VnTime(8, 55),
+            endTime = VnTime(9, 40)
+        )
+        val config = SchoolConfig(startDate = "2026-09-07")
+        val suggestion = com.example.domain.model.SubstituteSuggestion(
+            teacher = recipient,
+            teachesSameClass = true,
+            sameDepartment = false,
+            sameSubject = false,
+            swapSlotHint = "Đổi chéo: Thứ 4 · Sáng Tiết 3 (Văn)",
+            directSwapPeriod = directSwapPeriod
+        )
+
+        val swapMessage = TimetableCalculator.buildSubstituteZaloMessage(
+            suggestion = suggestion,
+            targetPeriod = targetPeriod,
+            requesterName = requester.name,
+            weekNumber = 1,
+            schoolConfig = config,
+            weeks = emptyList(),
+            mode = TimetableCalculator.SubstituteMessageMode.SWAP,
+            reason = "Họp chuyên môn"
+        )
+        assertTrue(swapMessage.contains("Nguyễn Thị Lan"))
+        assertTrue(swapMessage.contains("Tuần 1"))
+        assertTrue(swapMessage.contains("Tin học"))
+        assertTrue(swapMessage.contains("7A1"))
+        assertTrue(swapMessage.contains("Thứ 2 (ngày 07/09)"))
+        assertTrue(swapMessage.contains("Buổi Sáng · Tiết 2 (08:00 – 08:45)"))
+        assertTrue(swapMessage.contains("vì họp chuyên môn"))
+        assertTrue(swapMessage.contains("Thứ 4 (ngày 09/09)"))
+        assertTrue(swapMessage.contains("đổi hai tiết này cho nhau"))
+        assertTrue(swapMessage.contains("Lê Huy Hùng"))
+
+        val coverMessage = TimetableCalculator.buildSubstituteZaloMessage(
+            suggestion = suggestion.copy(directSwapPeriod = null),
+            targetPeriod = targetPeriod,
+            requesterName = requester.name,
+            weekNumber = 1,
+            schoolConfig = config,
+            weeks = emptyList(),
+            mode = TimetableCalculator.SubstituteMessageMode.COVER
+        )
+        assertTrue(coverMessage.contains("dạy thay tiết này"))
+        assertTrue(coverMessage.contains("Buổi Sáng · Tiết 2"))
+        assertTrue(coverMessage.contains("do có việc bận đột xuất"))
+    }
 }

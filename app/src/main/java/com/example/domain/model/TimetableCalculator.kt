@@ -817,13 +817,109 @@ object TimetableCalculator {
                     teachesSameClass = teachesSameClass,
                     sameDepartment = sameDepartment,
                     sameSubject = sameSubject,
-                    swapSlotHint = swapHint
+                    swapSlotHint = swapHint,
+                    directSwapPeriod = directSwapSlot
                 )
             }
             .sortedWith(
                 compareByDescending<SubstituteSuggestion> { it.priorityScore }
                     .thenBy { it.teacher.name }
             )
+    }
+
+    enum class SubstituteMessageMode {
+        SWAP,
+        COVER
+    }
+
+    fun getDateForSchoolDay(
+        weekNumber: Int,
+        dayCode: String,
+        schoolConfig: SchoolConfig,
+        weeks: List<WeekInfo>
+    ): VnDate? {
+        val offset = SCHOOL_DAYS.indexOfFirst { it.equals(dayCode, ignoreCase = true) }
+        if (offset < 0) return null
+        val (monday, _) = getWeekDateRange(weekNumber, schoolConfig, weeks)
+        return monday.plusDays(offset)
+    }
+
+    fun formatPeriodSessionLabel(period: ResolvedPeriod): String {
+        val sessionText = if (period.isAfternoon) "Buổi Chiều" else "Buổi Sáng"
+        return "$sessionText · Tiết ${period.period}"
+    }
+
+    fun buildSubstituteZaloMessage(
+        suggestion: SubstituteSuggestion,
+        targetPeriod: ResolvedPeriod,
+        requesterName: String?,
+        weekNumber: Int,
+        schoolConfig: SchoolConfig,
+        weeks: List<WeekInfo>,
+        mode: SubstituteMessageMode = if (suggestion.directSwapPeriod != null) {
+            SubstituteMessageMode.SWAP
+        } else {
+            SubstituteMessageMode.COVER
+        },
+        reason: String = ""
+    ): String {
+        val recipientName = suggestion.teacher.name.trim().ifBlank { "thầy/cô" }
+        val targetClass = compactClassName(targetPeriod.className)
+        val targetDay = formatDayLabel(targetPeriod.day)
+        val targetDateText = getDateForSchoolDay(weekNumber, targetPeriod.day, schoolConfig, weeks)
+            ?.formatDayMonth()
+            ?.let { " (ngày $it)" }
+            .orEmpty()
+        val targetSlotText = "${formatPeriodSessionLabel(targetPeriod)} (${targetPeriod.timeRangeText})"
+        val reasonText = reason.trim()
+        val reasonClause = if (reasonText.isNotBlank()) {
+            "vì ${reasonText.replaceFirstChar { it.lowercase() }}"
+        } else {
+            "do có việc bận đột xuất"
+        }
+
+        val senderSignOff = requesterName?.trim()?.takeIf { it.isNotBlank() }
+
+        val swapSlot = suggestion.directSwapPeriod
+        return if (mode == SubstituteMessageMode.SWAP && swapSlot != null) {
+            val swapDay = formatDayLabel(swapSlot.day)
+            val swapDateText = getDateForSchoolDay(weekNumber, swapSlot.day, schoolConfig, weeks)
+                ?.formatDayMonth()
+                ?.let { " (ngày $it)" }
+                .orEmpty()
+            val swapSlotText = "${formatPeriodSessionLabel(swapSlot)} (${swapSlot.timeRangeText})"
+            buildString {
+                appendLine("Chào thầy/cô $recipientName,")
+                appendLine(
+                    "Tuần $weekNumber em có tiết ${targetPeriod.subjectName} ở lớp $targetClass " +
+                        "vào $targetDay$targetDateText, $targetSlotText, nhưng $reasonClause."
+                )
+                appendLine(
+                    "Em xem TKB thấy thầy/cô đang trống tiết giờ đó và dạy lớp $targetClass " +
+                        "vào $swapDay$swapDateText, $swapSlotText (môn ${swapSlot.subjectName}) mà em lại đang trống tiết."
+                )
+                append("Thầy/cô cho em xin phép đổi hai tiết này cho nhau được không ạ? Em cảm ơn thầy/cô rất nhiều!")
+                if (senderSignOff != null) {
+                    append("\n— $senderSignOff")
+                }
+            }
+        } else {
+            buildString {
+                appendLine("Chào thầy/cô $recipientName,")
+                appendLine(
+                    "Tuần $weekNumber em có tiết ${targetPeriod.subjectName} ở lớp $targetClass " +
+                        "vào $targetDay$targetDateText, $targetSlotText, nhưng $reasonClause nên không lên lớp được."
+                )
+                appendLine("Em xem TKB thấy tiết đó thầy/cô đang trống tiết.")
+                append(
+                    "Thầy/cô giúp em dạy thay tiết này được không ạ? " +
+                        "Em xin chân thành cảm ơn và sẽ sắp xếp dạy bù lại cho thầy/cô sau ạ!"
+                )
+                if (senderSignOff != null) {
+                    append("\n— $senderSignOff")
+                }
+            }
+        }
     }
 
     fun eventMatchesDate(
