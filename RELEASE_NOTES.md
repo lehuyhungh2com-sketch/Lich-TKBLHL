@@ -1,5 +1,10 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v3.5 (Build 7)
+- Cố định khóa ký số (keystore) cho các bản dựng từ GitHub Releases để các lần cập nhật sau cài đè trực tiếp ngay trong ứng dụng, không cần gỡ bản cũ.
+- Bổ sung kiểm tra tương thích chữ ký số trước khi cài đặt và hiển thị hướng dẫn chi tiết nếu bản trên máy dùng chữ ký cũ.
+- Tối ưu hiển thị hộp thoại cập nhật trên điện thoại bật cỡ chữ lớn (cuộn mượt, không cắt nút "Để sau" và hiển thị dung lượng tải chính xác).
+
 ## v3.4 (Build 6)
 - Phân biệt rõ nhãn **Thứ 2 – Thứ 7** và **Tiết 1 – Tiết 5** trong mục Tra cứu GV trống tiết, Đổi tiết/Dạy thay và Ghi chú tiết dạy (không còn dùng chung ký hiệu "T" gây nhầm lẫn).
 - Căn chỉnh gọn đủ cả 6 ngày (Thứ 2 → Thứ 7) và đủ 5 tiết (Tiết 1 → Tiết 5) hiển thị trọn vẹn trên cùng một hàng, không bị cắt khuất.

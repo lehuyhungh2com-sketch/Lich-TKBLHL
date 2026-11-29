@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -203,10 +202,14 @@ fun AppUpdateDialog(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .testTag("app_update_dialog")
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
+            ) {
                 // Header
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -313,7 +316,7 @@ fun AppUpdateDialog(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 90.dp, max = 250.dp)
+                        .heightIn(min = 84.dp, max = 210.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -415,34 +418,38 @@ fun AppUpdateDialog(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    val pctText = progress?.let { "${(it * 100f).roundToInt()}%" } ?: "Đang tải..."
+                    val pctText = progress?.let { "${(it * 100f).roundToInt()}%" } ?: "..."
                     val sizeText = if (updateState.totalBytes > 0L) {
-                        "${Formatter.formatShortFileSize(context, updateState.downloadedBytes)} / ${
-                            Formatter.formatShortFileSize(context, updateState.totalBytes)
-                        }"
+                        "${formatBinaryMb(updateState.downloadedBytes)} / ${formatBinaryMb(updateState.totalBytes)}"
                     } else {
-                        Formatter.formatShortFileSize(context, updateState.downloadedBytes)
+                        formatBinaryMb(updateState.downloadedBytes)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Đang tải file cài đặt...",
+                            text = "Đang tải...",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "$pctText ($sizeText)",
+                            text = "$pctText • $sizeText",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
 
                 // Unknown sources permission note once downloaded or ready
-                if (isDownloaded && !canInstallPackages && !updateState.isDownloading) {
+                if (isDownloaded && !updateState.signatureMismatch && !canInstallPackages && !updateState.isDownloading) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -480,16 +487,17 @@ fun AppUpdateDialog(
                             text = updateState.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Primary action button
                 val primaryLabel = when {
                     updateState.isDownloading -> "Đang tải..."
+                    updateState.signatureMismatch -> "Mở trang tải APK trên trình duyệt"
                     isDownloaded && !canInstallPackages -> "Cấp quyền cài đặt"
                     isDownloaded -> "Cài đặt phiên bản mới"
                     else -> "Cập nhật phiên bản mới"
@@ -498,6 +506,9 @@ fun AppUpdateDialog(
                 Button(
                     onClick = {
                         when {
+                            updateState.signatureMismatch -> {
+                                ApkInstallHelper.openReleaseInBrowser(context, update.releasePageUrl)
+                            }
                             isDownloaded && !canInstallPackages -> {
                                 ApkInstallHelper.openUnknownAppSourcesSettings(context)
                             }
@@ -516,26 +527,32 @@ fun AppUpdateDialog(
                         .testTag("app_update_dialog_primary_button")
                 ) {
                     Icon(
-                        imageVector = if (isDownloaded) Icons.Rounded.SystemUpdate else Icons.Rounded.Download,
+                        imageVector = when {
+                            updateState.signatureMismatch -> Icons.Rounded.OpenInBrowser
+                            isDownloaded -> Icons.Rounded.SystemUpdate
+                            else -> Icons.Rounded.Download
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(primaryLabel, maxLines = 1, softWrap = false)
+                    Text(primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
                         onClick = {
                             ApkInstallHelper.openReleaseInBrowser(context, update.releasePageUrl)
                         },
-                        enabled = !updateState.isDownloading
+                        enabled = !updateState.isDownloading,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.OpenInBrowser,
@@ -543,19 +560,34 @@ fun AppUpdateDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mở trên trình duyệt")
+                        Text(
+                            text = "Mở trình duyệt",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     OutlinedButton(
                         onClick = onDismiss,
                         enabled = !updateState.isDownloading,
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("app_update_dialog_later_button")
                     ) {
-                        Text("Để sau")
+                        Text("Để sau", maxLines = 1, softWrap = false)
                     }
                 }
             }
         }
+    }
+}
+
+private fun formatBinaryMb(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1.0) {
+        String.format(java.util.Locale.US, "%.1f MB", mb)
+    } else {
+        "${bytes / 1024L} KB"
     }
 }

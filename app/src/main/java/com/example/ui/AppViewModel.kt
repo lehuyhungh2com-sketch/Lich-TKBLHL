@@ -123,6 +123,7 @@ data class AppUpdateUiState(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val downloadedApkFile: File? = null,
+    val signatureMismatch: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -995,6 +996,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     downloadProgress = 0f,
                     downloadedBytes = 0L,
                     totalBytes = update.apkSizeBytes,
+                    signatureMismatch = false,
                     errorMessage = null,
                     statusMessage = "Đang tải phiên bản ${update.versionName}..."
                 )
@@ -1019,23 +1021,78 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             result.onSuccess { apkFile ->
-                transientStatus.value = transientStatus.value.copy(
-                    appUpdate = transientStatus.value.appUpdate.copy(
-                        isDownloading = false,
-                        downloadProgress = 1f,
-                        downloadedApkFile = apkFile,
-                        statusMessage = "Đã tải xong phiên bản ${update.versionName}.",
-                        errorMessage = null
-                    )
-                )
-                if (ApkInstallHelper.canRequestPackageInstalls(app)) {
-                    val launched = ApkInstallHelper.launchApkInstaller(app, apkFile)
-                    if (!launched) {
+                val compatCheck = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ApkInstallHelper.verifyApkCompatibility(app, apkFile)
+                }
+                when (compatCheck) {
+                    is com.example.util.ApkInstallCheckResult.SignatureMismatch -> {
                         transientStatus.value = transientStatus.value.copy(
                             appUpdate = transientStatus.value.appUpdate.copy(
-                                errorMessage = "Không thể tự mở trình cài đặt. Hãy thử mở trang tải trên trình duyệt."
+                                isDownloading = false,
+                                downloadProgress = 1f,
+                                downloadedApkFile = apkFile,
+                                signatureMismatch = true,
+                                statusMessage = "Đã tải xong nhưng khác chữ ký số.",
+                                errorMessage = "Chữ ký số của bản mới (${compatCheck.apkKeyShort}) khác với bản đang cài trên máy (${compatCheck.installedKeyShort}), nên Android không cho cài đè trực tiếp.\nHãy gỡ bản cũ rồi cài bản mới 1 lần duy nhất (từ các bản sau dùng chung khóa ký cố định sẽ cập nhật trực tiếp không cần gỡ)."
                             )
                         )
+                    }
+                    is com.example.util.ApkInstallCheckResult.InvalidApk -> {
+                        runCatching { apkFile.delete() }
+                        transientStatus.value = transientStatus.value.copy(
+                            appUpdate = transientStatus.value.appUpdate.copy(
+                                isDownloading = false,
+                                downloadProgress = null,
+                                downloadedApkFile = null,
+                                signatureMismatch = false,
+                                errorMessage = "File APK tải về bị lỗi hoặc chưa tải đủ. Vui lòng thử tải lại."
+                            )
+                        )
+                    }
+                    is com.example.util.ApkInstallCheckResult.PackageMismatch -> {
+                        runCatching { apkFile.delete() }
+                        transientStatus.value = transientStatus.value.copy(
+                            appUpdate = transientStatus.value.appUpdate.copy(
+                                isDownloading = false,
+                                downloadProgress = null,
+                                downloadedApkFile = null,
+                                signatureMismatch = false,
+                                errorMessage = "File tải về không đúng mã gói ứng dụng (${compatCheck.actualPackage})."
+                            )
+                        )
+                    }
+                    is com.example.util.ApkInstallCheckResult.VersionDowngrade -> {
+                        transientStatus.value = transientStatus.value.copy(
+                            appUpdate = transientStatus.value.appUpdate.copy(
+                                isDownloading = false,
+                                downloadProgress = 1f,
+                                downloadedApkFile = null,
+                                signatureMismatch = false,
+                                errorMessage = "Phiên bản đang cài trên máy đã mới hơn file vừa tải về."
+                            )
+                        )
+                    }
+                    com.example.util.ApkInstallCheckResult.Compatible -> {
+                        transientStatus.value = transientStatus.value.copy(
+                            appUpdate = transientStatus.value.appUpdate.copy(
+                                isDownloading = false,
+                                downloadProgress = 1f,
+                                downloadedApkFile = apkFile,
+                                signatureMismatch = false,
+                                statusMessage = "Đã tải xong phiên bản ${update.versionName}.",
+                                errorMessage = null
+                            )
+                        )
+                        if (ApkInstallHelper.canRequestPackageInstalls(app)) {
+                            val launched = ApkInstallHelper.launchApkInstaller(app, apkFile)
+                            if (!launched) {
+                                transientStatus.value = transientStatus.value.copy(
+                                    appUpdate = transientStatus.value.appUpdate.copy(
+                                        errorMessage = "Không thể tự mở trình cài đặt. Hãy thử mở trang tải trên trình duyệt."
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             }.onFailure { err ->
@@ -1043,6 +1100,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     appUpdate = transientStatus.value.appUpdate.copy(
                         isDownloading = false,
                         downloadProgress = null,
+                        signatureMismatch = false,
                         errorMessage = "Tải file APK thất bại: ${err.localizedMessage ?: "vui lòng thử lại"}."
                     )
                 )
@@ -1054,7 +1112,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val apkFile = transientStatus.value.appUpdate.downloadedApkFile ?: return
         if (!apkFile.exists()) {
             transientStatus.value = transientStatus.value.copy(
-                appUpdate = transientStatus.value.appUpdate.copy(downloadedApkFile = null)
+                appUpdate = transientStatus.value.appUpdate.copy(downloadedApkFile = null, signatureMismatch = false)
             )
             startUpdateDownloadAndInstall()
             return
@@ -1063,13 +1121,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             ApkInstallHelper.openUnknownAppSourcesSettings(app)
             return
         }
-        val launched = ApkInstallHelper.launchApkInstaller(app, apkFile)
-        if (!launched) {
-            transientStatus.value = transientStatus.value.copy(
-                appUpdate = transientStatus.value.appUpdate.copy(
-                    errorMessage = "Không mở được trình cài đặt APK. Bạn có thể mở liên kết tải trên trình duyệt."
+        viewModelScope.launch {
+            val compatCheck = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ApkInstallHelper.verifyApkCompatibility(app, apkFile)
+            }
+            if (compatCheck is com.example.util.ApkInstallCheckResult.SignatureMismatch) {
+                transientStatus.value = transientStatus.value.copy(
+                    appUpdate = transientStatus.value.appUpdate.copy(
+                        signatureMismatch = true,
+                        errorMessage = "Chữ ký số của bản mới (${compatCheck.apkKeyShort}) khác với bản đang cài trên máy (${compatCheck.installedKeyShort}), nên Android không cho cài đè trực tiếp.\nHãy gỡ bản cũ rồi cài bản mới 1 lần duy nhất (từ các bản sau dùng chung khóa ký cố định sẽ cập nhật trực tiếp không cần gỡ)."
+                    )
                 )
-            )
+                return@launch
+            }
+            val launched = ApkInstallHelper.launchApkInstaller(app, apkFile)
+            if (!launched) {
+                transientStatus.value = transientStatus.value.copy(
+                    appUpdate = transientStatus.value.appUpdate.copy(
+                        errorMessage = "Không mở được trình cài đặt APK. Bạn có thể mở liên kết tải trên trình duyệt."
+                    )
+                )
+            }
         }
     }
 }
