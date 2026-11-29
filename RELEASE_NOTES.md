@@ -1,5 +1,9 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v3.4 (Build 6)
+- Phân biệt rõ nhãn **Thứ 2 – Thứ 7** và **Tiết 1 – Tiết 5** trong mục Tra cứu GV trống tiết, Đổi tiết/Dạy thay và Ghi chú tiết dạy (không còn dùng chung ký hiệu "T" gây nhầm lẫn).
+- Căn chỉnh gọn đủ cả 6 ngày (Thứ 2 → Thứ 7) và đủ 5 tiết (Tiết 1 → Tiết 5) hiển thị trọn vẹn trên cùng một hàng, không bị cắt khuất.
+
 ## v3.3 (Build 5)
 - Sửa địa chỉ kho GitHub Releases để tính năng tự động kiểm tra và cập nhật phiên bản mới hoạt động chính xác.
 

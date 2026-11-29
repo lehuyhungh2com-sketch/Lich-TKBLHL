@@ -929,24 +929,24 @@ class UpgradeFeaturesUiTest {
     @Test
     fun updateBannerAndDialog_showVersionDiffAndChangelogBullets() {
         val updateInfo = com.example.data.repository.AppUpdateInfo(
-            versionCode = 7,
-            versionName = "3.5",
-            title = "Phiên bản 3.5",
+            versionCode = 8,
+            versionName = "3.6",
+            title = "Phiên bản 3.6",
             publishedDateLabel = "05/12/2026",
-            apkDownloadUrl = "https://example.com/v3.5.apk",
-            apkFileName = "Lich-TKB-LHL-v3.5-vc7.apk",
+            apkDownloadUrl = "https://example.com/v3.6.apk",
+            apkFileName = "Lich-TKB-LHL-v3.6-vc8.apk",
             apkSizeBytes = 25_165_824L,
             releasePageUrl = "https://github.com/lehuyhungh2com-sketch/Lich-TKBLHL/releases",
             changelogSections = listOf(
                 com.example.data.repository.VersionChangelogSection(
-                    versionName = "3.5",
-                    versionCode = 7,
+                    versionName = "3.6",
+                    versionCode = 8,
                     publishedDateLabel = "05/12/2026",
                     items = listOf("Cải tiến hiển thị Lịch công tác", "Sửa lỗi múi giờ thông báo")
                 ),
                 com.example.data.repository.VersionChangelogSection(
-                    versionName = "3.4",
-                    versionCode = 6,
+                    versionName = "3.5",
+                    versionCode = 7,
                     publishedDateLabel = "01/12/2026",
                     items = listOf("Tối ưu tốc độ đồng bộ TKB")
                 )
@@ -983,7 +983,7 @@ class UpgradeFeaturesUiTest {
         }
 
         composeRule.onNodeWithTag("app_update_banner").assertIsDisplayed()
-        composeRule.onNodeWithText("Có phiên bản mới 3.5").assertIsDisplayed()
+        composeRule.onNodeWithText("Có phiên bản mới 3.6").assertIsDisplayed()
         composeRule.onNodeWithTag("app_update_banner_button").performClick()
         org.junit.Assert.assertTrue(openClicked)
 
@@ -991,11 +991,49 @@ class UpgradeFeaturesUiTest {
         composeRule.onAllNodesWithText("Cập nhật phiên bản mới").assertCountEquals(2)
         composeRule.onAllNodesWithText("Cập nhật phiên bản mới")[0].assertIsDisplayed()
         composeRule.onNodeWithText("v${BuildConfig.VERSION_NAME}").assertIsDisplayed()
-        composeRule.onAllNodesWithText("v3.5").assertCountEquals(2)
-        composeRule.onAllNodesWithText("v3.5")[0].assertIsDisplayed()
-        composeRule.onNodeWithText("v3.4").assertIsDisplayed()
+        composeRule.onAllNodesWithText("v3.6").assertCountEquals(2)
+        composeRule.onAllNodesWithText("v3.6")[0].assertIsDisplayed()
+        composeRule.onNodeWithText("v3.5").assertIsDisplayed()
         composeRule.onNodeWithText("Cải tiến hiển thị Lịch công tác").assertIsDisplayed()
         composeRule.onNodeWithText("Tối ưu tốc độ đồng bộ TKB").assertIsDisplayed()
         composeRule.onNodeWithTag("app_update_dialog_primary_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun availabilityLookupTab_displaysDistinctThuAndTietPillsWithoutClipping() {
+        val state = sampleUiState().copy(
+            allTeachers = listOf(sampleUiState().currentTeacher!!)
+        )
+
+        composeRule.setContent {
+            LhlTimetableTheme {
+                TimetableScreen(
+                    uiState = state,
+                    onSelectWeek = {},
+                    onToggleHomeroom = {},
+                    onSyncNow = {},
+                    onSaveLessonNote = { _, _ -> },
+                    onDeleteLessonNote = {},
+                    onNotify = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("timetable_lookup_button").performClick()
+        composeRule.onNodeWithTag("lookup_tab_free_teachers").performClick()
+
+        // All 6 weekday pills (Thứ 2..Thứ 7) and all 5 period pills (Tiết 1..Tiết 5) are visible & distinct
+        composeRule.onNodeWithTag("availability_day_T2").assertIsDisplayed()
+        composeRule.onNodeWithTag("availability_day_T7").assertIsDisplayed()
+        composeRule.onNodeWithText("Thứ 2").assertIsDisplayed()
+        composeRule.onNodeWithText("Thứ 7").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("availability_session_morning").assertIsDisplayed()
+        composeRule.onNodeWithTag("availability_session_afternoon").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("availability_period_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("availability_period_5").assertIsDisplayed()
+        composeRule.onNodeWithText("Tiết 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Tiết 5").assertIsDisplayed()
     }
 }

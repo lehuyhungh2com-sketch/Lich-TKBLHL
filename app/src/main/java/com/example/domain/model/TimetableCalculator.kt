@@ -10,6 +10,17 @@ object TimetableCalculator {
     const val MAX_WEEK = 35
     val SCHOOL_DAYS = listOf("T2", "T3", "T4", "T5", "T6", "T7")
 
+    fun formatDayLabel(dayCode: String): String = when (dayCode.uppercase()) {
+        "T2" -> "Thứ 2"
+        "T3" -> "Thứ 3"
+        "T4" -> "Thứ 4"
+        "T5" -> "Thứ 5"
+        "T6" -> "Thứ 6"
+        "T7" -> "Thứ 7"
+        "CN" -> "Chủ Nhật"
+        else -> dayCode
+    }
+
     val AFTERNOON_MONTH_CYCLES: List<AfternoonMonthCycle> = listOf(
         AfternoonMonthCycle(month = 9, weeks = listOf(1, 2, 3, 4)),
         AfternoonMonthCycle(month = 10, weeks = listOf(5, 6, 7, 8)),
@@ -793,10 +804,11 @@ object TimetableCalculator {
                     pos != targetPos && pos !in requesterBusyPositions
                 }
                 val swapHint = directSwapSlot?.let { slot ->
+                    val dayText = formatDayLabel(slot.day)
                     if (slot.isAfternoon) {
-                        "Đổi chéo: ${slot.day} Chiều (${slot.subjectShort})"
+                        "Đổi chéo: $dayText · Chiều (${slot.subjectShort})"
                     } else {
-                        "Đổi chéo: ${slot.day} Sáng T${slot.period} (${slot.subjectShort})"
+                        "Đổi chéo: $dayText · Sáng Tiết ${slot.period} (${slot.subjectShort})"
                     }
                 }
 

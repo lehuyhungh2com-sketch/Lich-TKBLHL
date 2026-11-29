@@ -251,7 +251,9 @@ class LhlBusinessLogicTest {
         assertEquals(2, suggestions.size)
         assertEquals("gv2", suggestions[0].teacher.id)
         assertTrue(suggestions[0].teachesSameClass)
-        assertTrue(suggestions[0].swapSlotHint?.contains("T4 Sáng T3") == true)
+        assertTrue(suggestions[0].swapSlotHint?.contains("Thứ 4 · Sáng Tiết 3") == true)
+        assertEquals("Thứ 2", TimetableCalculator.formatDayLabel("T2"))
+        assertEquals("Thứ 7", TimetableCalculator.formatDayLabel("T7"))
         assertEquals("gv3", suggestions[1].teacher.id)
         assertTrue(suggestions[1].sameDepartment)
     }

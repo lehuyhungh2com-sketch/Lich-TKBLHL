@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.Assignment
@@ -416,7 +418,7 @@ private fun ClassTimetableLookupContent(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "$dayCode • ${list.size} tiết",
+                            text = "${TimetableCalculator.formatDayLabel(dayCode)} • ${list.size} tiết",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -447,52 +449,91 @@ private fun TeacherAvailabilityLookupContent(
     searchQuery: String,
     onSearchChange: (String) -> Unit
 ) {
-    // Day selector row
+    // Day selector row: all 6 weekdays (Thứ 2 -> Thứ 7) fit cleanly on one row without clipping
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         TimetableCalculator.SCHOOL_DAYS.forEach { d ->
-            FilterChip(
-                selected = d == selectedDay,
-                onClick = { onSelectDay(d) },
-                label = { Text(d) }
-            )
+            val selected = d == selectedDay
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelectDay(d) }
+                    .testTag("availability_day_$d")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = TimetableCalculator.formatDayLabel(d),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
+            }
         }
     }
 
     Spacer(modifier = Modifier.height(6.dp))
 
-    // Session + Period selectors
+    // Session selector row
+    SegmentedOptionBar(
+        options = listOf(
+            SegmentOption("morning", "Buổi sáng", "availability_session_morning"),
+            SegmentOption("afternoon", "Buổi chiều", "availability_session_afternoon")
+        ),
+        selected = selectedSession,
+        onSelect = onSelectSession,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    // Period selector row: all 5 periods (Tiết 1 -> Tiết 5) clearly labeled and visible on one row
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        SegmentedOptionBar(
-            options = listOf(
-                SegmentOption("morning", "Sáng"),
-                SegmentOption("afternoon", "Chiều")
-            ),
-            selected = selectedSession,
-            onSelect = onSelectSession,
-            modifier = Modifier.width(136.dp)
-        )
-
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            for (p in 1..5) {
-                FilterChip(
-                    selected = p == selectedPeriod,
-                    onClick = { onSelectPeriod(p) },
-                    label = { Text("T$p") }
-                )
+        for (p in 1..5) {
+            val selected = p == selectedPeriod
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface,
+                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelectPeriod(p) }
+                    .testTag("availability_period_$p")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Tiết $p",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
             }
         }
     }
@@ -576,7 +617,7 @@ private fun TeacherAvailabilityLookupContent(
         if (busyTeachers.isNotEmpty()) {
             item {
                 Text(
-                    text = "Giáo viên đang lên lớp ($selectedDay · ${if (selectedSession == "afternoon") "Chiều" else "Sáng"} T$selectedPeriod)",
+                    text = "Giáo viên đang lên lớp (${TimetableCalculator.formatDayLabel(selectedDay)} · ${if (selectedSession == "afternoon") "Chiều" else "Sáng"} · Tiết $selectedPeriod)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -725,7 +766,7 @@ private fun SwapSubstituteLookupContent(
 
     val selectedPeriod = myPeriods.firstOrNull { it.slotId == selectedSlotId } ?: myPeriods.first()
     val targetCls = TimetableCalculator.compactClassName(selectedPeriod.className)
-    val targetSessionShort = if (selectedPeriod.isAfternoon) "Chiều" else "Sáng T${selectedPeriod.period}"
+    val targetSessionShort = if (selectedPeriod.isAfternoon) "Chiều" else "Sáng Tiết ${selectedPeriod.period}"
 
     val suggestions = remember(
         selectedPeriod,
@@ -778,10 +819,11 @@ private fun SwapSubstituteLookupContent(
                     myPeriods.forEach { p ->
                         val isSelected = p.slotId == selectedPeriod.slotId
                         val clsShort = TimetableCalculator.compactClassName(p.className)
+                        val dayLabel = TimetableCalculator.formatDayLabel(p.day)
                         val chipLabel = if (p.isAfternoon) {
-                            "${p.day} Chiều · $clsShort"
+                            "$dayLabel · Chiều · $clsShort"
                         } else {
-                            "${p.day} S.T${p.period} · $clsShort"
+                            "$dayLabel · Tiết ${p.period} · $clsShort"
                         }
                         FilterChip(
                             selected = isSelected,
@@ -812,7 +854,7 @@ private fun SwapSubstituteLookupContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "⇄ Thay: ${selectedPeriod.day} $targetSessionShort · $targetCls (${selectedPeriod.subjectName} · ${selectedPeriod.timeRangeText})",
+                            text = "⇄ Thay: ${TimetableCalculator.formatDayLabel(selectedPeriod.day)} · $targetSessionShort · $targetCls (${selectedPeriod.subjectName} · ${selectedPeriod.timeRangeText})",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

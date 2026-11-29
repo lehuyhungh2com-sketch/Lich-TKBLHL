@@ -528,9 +528,9 @@ fun LessonNoteEditorSheet(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    val sessionTag = if (period.isAfternoon) "Chiều" else "Sáng T${period.period}"
+                    val sessionTag = if (period.isAfternoon) "Buổi chiều" else "Sáng Tiết ${period.period}"
                     Text(
-                        text = "${period.day} • $sessionTag • Lớp $shortClass (${period.subjectName})",
+                        text = "${TimetableCalculator.formatDayLabel(period.day)} • $sessionTag • Lớp $shortClass (${period.subjectName})",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
