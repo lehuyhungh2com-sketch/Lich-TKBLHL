@@ -231,7 +231,63 @@ object LunarCalendar {
             solar.month == 9 && solar.day == 5 -> "Ngày Khai giảng năm học mới"
             solar.month == 10 && solar.day == 20 -> "Ngày Phụ nữ Việt Nam"
             solar.month == 11 && solar.day == 20 -> "Ngày Nhà giáo Việt Nam 20/11"
+            solar.month == 12 && solar.day == 22 -> "Ngày Thành lập QĐND Việt Nam"
             else -> null
         }
+    }
+
+    /**
+     * Returns the Vietnamese 24 Solar Term (Tiết khí) corresponding to the solar date.
+     */
+    fun getSolarTermName(date: VnDate): String {
+        val m = date.month
+        val d = date.day
+        return when (m) {
+            1 -> if (d < 20) "Tiểu Hàn" else "Đại Hàn"
+            2 -> if (d < 19) "Lập Xuân" else "Vũ Thủy"
+            3 -> if (d < 21) "Kinh Trập" else "Xuân Phân"
+            4 -> if (d < 20) "Thanh Minh" else "Cốc Vũ"
+            5 -> if (d < 21) "Lập Hạ" else "Tiểu Mãn"
+            6 -> if (d < 21) "Mang Chủng" else "Hạ Chí"
+            7 -> if (d < 23) "Tiểu Thử" else "Đại Thử"
+            8 -> if (d < 23) "Lập Thu" else "Xử Thử"
+            9 -> if (d < 23) "Bạch Lộ" else "Thu Phân"
+            10 -> if (d < 23) "Hàn Lộ" else "Sương Giáng"
+            11 -> if (d < 22) "Lập Đông" else "Tiểu Tuyết"
+            else -> if (d < 22) "Đại Tuyết" else "Đông Chí"
+        }
+    }
+
+    /**
+     * Returns the 6 Auspicious Hours (Giờ Hoàng Đạo) for the given Julian day.
+     */
+    fun getAuspiciousHours(julianDay: Int): List<String> {
+        val chiIndex = ((julianDay + 1) % 12 + 12) % 12
+        return when (chiIndex % 6) {
+            0 -> listOf("Tý (23-1h)", "Sửu (1-3h)", "Mão (5-7h)", "Ngọ (11-13h)", "Thân (15-17h)", "Dậu (17-19h)")
+            1 -> listOf("Dần (3-5h)", "Mão (5-7h)", "Tỵ (9-11h)", "Thân (15-17h)", "Tuất (19-21h)", "Hợi (21-23h)")
+            2 -> listOf("Tý (23-1h)", "Sửu (1-3h)", "Thìn (7-9h)", "Tỵ (9-11h)", "Mùi (13-15h)", "Tuất (19-21h)")
+            3 -> listOf("Tý (23-1h)", "Dần (3-5h)", "Mão (5-7h)", "Ngọ (11-13h)", "Mùi (13-15h)", "Dậu (17-19h)")
+            4 -> listOf("Dần (3-5h)", "Thìn (7-9h)", "Tỵ (9-11h)", "Thân (15-17h)", "Dậu (17-19h)", "Hợi (21-23h)")
+            else -> listOf("Sửu (1-3h)", "Thìn (7-9h)", "Ngọ (11-13h)", "Mùi (13-15h)", "Tuất (19-21h)", "Hợi (21-23h)")
+        }
+    }
+
+    /**
+     * Finds the next [limit] Vietnamese holidays starting from [fromDate] within the next 180 days.
+     * Returns triples of (SolarDate, HolidayName, DaysRemaining).
+     */
+    fun getUpcomingVietnameseHolidays(fromDate: VnDate, limit: Int = 4): List<Triple<VnDate, String, Int>> {
+        val results = mutableListOf<Triple<VnDate, String, Int>>()
+        for (offset in 0..180) {
+            val candidate = fromDate.plusDays(offset)
+            val lunar = convertSolar2Lunar(candidate)
+            val label = getVietnameseHolidayLabel(candidate, lunar)
+            if (label != null) {
+                results.add(Triple(candidate, label, offset))
+                if (results.size >= limit) break
+            }
+        }
+        return results
     }
 }

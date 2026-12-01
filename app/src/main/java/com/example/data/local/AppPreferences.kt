@@ -95,6 +95,28 @@ enum class WidgetFontSize(val key: String, val label: String, val deltaSp: Float
     }
 }
 
+enum class WidgetRightCardMode(val key: String, val label: String) {
+    SCHOOL_WEEK("week", "Tuần học"),
+    WEEKDAY("weekday", "Thứ"),
+    PERIOD_COUNT("periods", "Số tiết");
+
+    companion object {
+        fun fromKey(key: String?): WidgetRightCardMode =
+            entries.firstOrNull { it.key == key } ?: SCHOOL_WEEK
+    }
+}
+
+enum class WidgetMiddleTierMode(val key: String, val label: String) {
+    FORECAST_5D("forecast5d", "Dự báo 5N"),
+    WEEK_STRIP_7D("week7d", "Tuần 7N"),
+    HIDDEN("hidden", "Ẩn (Tối đa TKB)");
+
+    companion object {
+        fun fromKey(key: String?): WidgetMiddleTierMode =
+            entries.firstOrNull { it.key == key } ?: FORECAST_5D
+    }
+}
+
 data class UserPreferencesState(
     val loggedInTeacherId: String? = null,
     val loggedInEmail: String? = null,
@@ -119,6 +141,9 @@ data class UserPreferencesState(
     val widgetFontSize: WidgetFontSize = WidgetFontSize.MEDIUM,
     val widgetFontScale: Float = DEFAULT_WIDGET_FONT_SCALE,
     val widgetShowSubject: Boolean = true,
+    val widgetRightCardMode: WidgetRightCardMode = WidgetRightCardMode.SCHOOL_WEEK,
+    val widgetMiddleTierMode: WidgetMiddleTierMode = WidgetMiddleTierMode.FORECAST_5D,
+    val widgetShowQuote: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
     val dismissedUpdateVersionCode: Int = 0
 ) {
@@ -163,6 +188,9 @@ class AppPreferences(private val context: Context) {
         val WIDGET_FONT_SIZE = stringPreferencesKey("widget_font_size")
         val WIDGET_FONT_SCALE = floatPreferencesKey("widget_font_scale")
         val WIDGET_SHOW_SUBJECT = booleanPreferencesKey("widget_show_subject")
+        val WIDGET_RIGHT_CARD_MODE = stringPreferencesKey("widget_right_card_mode")
+        val WIDGET_MIDDLE_TIER_MODE = stringPreferencesKey("widget_middle_tier_mode")
+        val WIDGET_SHOW_QUOTE = booleanPreferencesKey("widget_show_quote")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val DISMISSED_UPDATE_VERSION_CODE = intPreferencesKey("dismissed_update_version_code")
     }
@@ -199,6 +227,9 @@ class AppPreferences(private val context: Context) {
             widgetFontSize = legacyFontSize,
             widgetFontScale = resolvedFontScale,
             widgetShowSubject = prefs[Keys.WIDGET_SHOW_SUBJECT] ?: true,
+            widgetRightCardMode = WidgetRightCardMode.fromKey(prefs[Keys.WIDGET_RIGHT_CARD_MODE]),
+            widgetMiddleTierMode = WidgetMiddleTierMode.fromKey(prefs[Keys.WIDGET_MIDDLE_TIER_MODE]),
+            widgetShowQuote = prefs[Keys.WIDGET_SHOW_QUOTE] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION_CODE] ?: 0
         )
@@ -316,6 +347,18 @@ class AppPreferences(private val context: Context) {
             prefs[Keys.WIDGET_FONT_SIZE] = bucket.key
             prefs[Keys.WIDGET_FONT_SCALE] = clampedScale
             prefs[Keys.WIDGET_SHOW_SUBJECT] = showSubject
+        }
+    }
+
+    suspend fun setWidgetLayoutOptions(
+        rightCardMode: WidgetRightCardMode,
+        middleTierMode: WidgetMiddleTierMode,
+        showQuote: Boolean
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.WIDGET_RIGHT_CARD_MODE] = rightCardMode.key
+            prefs[Keys.WIDGET_MIDDLE_TIER_MODE] = middleTierMode.key
+            prefs[Keys.WIDGET_SHOW_QUOTE] = showQuote
         }
     }
 

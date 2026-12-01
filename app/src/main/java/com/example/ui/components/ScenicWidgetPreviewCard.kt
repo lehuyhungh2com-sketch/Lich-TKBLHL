@@ -37,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.WidgetCornerStyle
+import com.example.data.local.WidgetMiddleTierMode
+import com.example.data.local.WidgetRightCardMode
 import com.example.data.local.WidgetTextTheme
 import com.example.data.remote.WeatherCodeMapper
 import com.example.domain.lunar.LunarCalendar
@@ -68,6 +70,9 @@ fun LiveScenicWidgetPreviewCard(
     cornerStyle: WidgetCornerStyle,
     fontScale: Float,
     showSubject: Boolean,
+    rightCardMode: WidgetRightCardMode = WidgetRightCardMode.SCHOOL_WEEK,
+    middleTierMode: WidgetMiddleTierMode = WidgetMiddleTierMode.FORECAST_5D,
+    showQuote: Boolean = true,
     isSundayPreview: Boolean = false
 ) {
     val context = LocalContext.current
@@ -117,6 +122,12 @@ fun LiveScenicWidgetPreviewCard(
         }
     }
 
+    val (rightHeader, rightValue) = when (rightCardMode) {
+        WidgetRightCardMode.SCHOOL_WEEK -> "TUẦN" to "%02d".format(weekNumber)
+        WidgetRightCardMode.WEEKDAY -> "H.NAY" to today.shortDayCode
+        WidgetRightCardMode.PERIOD_COUNT -> "SỐ TIẾT" to "%02d".format(todayPeriods.size)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -139,7 +150,7 @@ fun LiveScenicWidgetPreviewCard(
                     .fillMaxWidth()
                     .padding(horizontal = if (isTransparent) 6.dp else 12.dp, vertical = 8.dp)
             ) {
-                // TIER 1: Hero Weather + 3D Icon + 2026 & Tear-off Cards + Dual-Tone Lunar Capsule (Image 5 & 6)
+                // TIER 1: Hero Weather + 3D Icon + 2026 & Tear-off Cards + Dual-Tone Lunar Capsule
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -246,7 +257,7 @@ fun LiveScenicWidgetPreviewCard(
                             // Solar tear-off card
                             Column(
                                 modifier = Modifier
-                                    .width(44.dp)
+                                    .width(47.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(cardBg),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -274,11 +285,10 @@ fun LiveScenicWidgetPreviewCard(
                                 )
                             }
 
-                            // Weekday + Lunar tear-off card (Image 5)
-                            val lunarDayMonth = "${lunar.day}/${lunar.month}"
+                            // Non-redundant secondary tear-off card (School Week / Weekday / Period Count)
                             Column(
                                 modifier = Modifier
-                                    .width(44.dp)
+                                    .width(47.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(cardBg),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -291,26 +301,26 @@ fun LiveScenicWidgetPreviewCard(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = today.shortDayCode,
+                                        text = rightHeader,
                                         color = Color(0xFF111827),
                                         fontSize = wSp(8.5f, minSp = 7.5f, maxSp = 10.5f),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 Text(
-                                    text = lunarDayMonth,
+                                    text = rightValue,
                                     color = palette.primaryText,
-                                    fontSize = wSp(11.5f, minSp = 10f, maxSp = 15f),
+                                    fontSize = wSp(15f, minSp = 13f, maxSp = 20f),
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(vertical = 4.dp)
+                                    modifier = Modifier.padding(vertical = 2.dp)
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(3.dp))
 
-                        // Two-Tone Lunar Capsule from Image 6: [ 23/10 | Bính Ngọ ]
-                        val lunarShort = "${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""}"
+                        // Two-Tone Lunar Capsule from Image 6: [ 23/10 ÂL | Bính Ngọ ]
+                        val lunarShort = "${lunar.day}/${lunar.month}${if (lunar.isLeap) "N" else ""} ÂL"
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -342,52 +352,118 @@ fun LiveScenicWidgetPreviewCard(
                     }
                 }
 
-                // TIER 2: 5-Day Forecast Strip (Image 5 & 6)
-                Spacer(modifier = Modifier.height(7.dp))
-                HorizontalDivider(color = palette.dividerColor)
-                Spacer(modifier = Modifier.height(5.dp))
+                // TIER 2: Configurable Middle Tier (5-Day Forecast, 7-Day Week Strip, or Hidden)
+                when (middleTierMode) {
+                    WidgetMiddleTierMode.FORECAST_5D -> {
+                        Spacer(modifier = Modifier.height(7.dp))
+                        HorizontalDivider(color = palette.dividerColor)
+                        Spacer(modifier = Modifier.height(5.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    previewForecasts.forEachIndexed { idx, fc ->
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = if (idx == 0) "H.NAY" else fc.date.forecastShortLabel.uppercase(),
-                                color = if (idx == 0) goldAccent else palette.secondaryText,
-                                fontSize = wSp(9.5f, minSp = 8.5f),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Image(
-                                painter = painterResource(id = WeatherCodeMapper.scenic3dIconRes(fc.weatherCode, isDay = true)),
-                                contentDescription = null,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "↓ ${fc.tempMin}°",
-                                color = palette.secondaryText,
-                                fontSize = wSp(9.5f, minSp = 8.5f),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "↑ ${fc.tempMax}°",
-                                color = palette.primaryText,
-                                fontSize = wSp(10f, minSp = 8.5f),
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
+                            previewForecasts.forEachIndexed { idx, fc ->
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (idx == 0) "H.NAY" else fc.date.forecastShortLabel.uppercase(),
+                                        color = if (idx == 0) goldAccent else palette.secondaryText,
+                                        fontSize = wSp(9.5f, minSp = 8.5f),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Image(
+                                        painter = painterResource(id = WeatherCodeMapper.scenic3dIconRes(fc.weatherCode, isDay = true)),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "↓ ${fc.tempMin}°",
+                                        color = palette.secondaryText,
+                                        fontSize = wSp(9.5f, minSp = 8.5f),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "↑ ${fc.tempMax}°",
+                                        color = palette.primaryText,
+                                        fontSize = wSp(10f, minSp = 8.5f),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    WidgetMiddleTierMode.WEEK_STRIP_7D -> {
+                        Spacer(modifier = Modifier.height(7.dp))
+                        HorizontalDivider(color = palette.dividerColor)
+                        Spacer(modifier = Modifier.height(5.dp))
+
+                        val weekDays = today.weekDatesMondayToSunday()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            weekDays.forEach { d ->
+                                val isTodayCell = d == today
+                                val isSun = d.isSunday
+                                val dLunar = LunarCalendar.convertSolar2Lunar(d)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isTodayCell) Color(0xFFEA580C) else Color.Transparent)
+                                        .padding(vertical = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = d.shortDayCode,
+                                        color = when {
+                                            isTodayCell -> Color.White
+                                            isSun -> palette.sundayColor
+                                            else -> palette.secondaryText
+                                        },
+                                        fontSize = wSp(9f, minSp = 8f),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "${d.day}",
+                                        color = when {
+                                            isTodayCell -> Color.White
+                                            isSun -> palette.sundayColor
+                                            else -> palette.primaryText
+                                        },
+                                        fontSize = wSp(12.5f, minSp = 10.5f),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = dLunar.formatCellLabel(),
+                                        color = when {
+                                            isTodayCell -> Color(0xFFFFEDD5)
+                                            dLunar.isSpecialLunarDay -> palette.accentOrange
+                                            else -> palette.secondaryText
+                                        },
+                                        fontSize = wSp(8.5f, minSp = 7.5f),
+                                        fontWeight = if (dLunar.isSpecialLunarDay || isTodayCell) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    WidgetMiddleTierMode.HIDDEN -> Unit
                 }
 
-                // TIER 3: Personal Timetable (Image 5 & 6 Event-Pill Style) + Inspirational Quote
+                // TIER 3: Personal Timetable (Image 5 & 6 Event-Pill Style) + Optional Quote
                 Spacer(modifier = Modifier.height(7.dp))
                 HorizontalDivider(color = palette.dividerColor)
                 Spacer(modifier = Modifier.height(5.dp))
@@ -405,15 +481,25 @@ fun LiveScenicWidgetPreviewCard(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
-                    Text(
-                        text = "“ $dailyQuote ”",
-                        color = palette.secondaryText,
-                        fontSize = wSp(8.5f, minSp = 8f, maxSp = 10.5f),
-                        fontStyle = FontStyle.Italic,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 6.dp)
-                    )
+                    if (showQuote) {
+                        Text(
+                            text = "“ $dailyQuote ”",
+                            color = palette.secondaryText,
+                            fontSize = wSp(8.5f, minSp = 8f, maxSp = 10.5f),
+                            fontStyle = FontStyle.Italic,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
+                    } else {
+                        Text(
+                            text = if (todayPeriods.isEmpty()) "Không có tiết" else "${todayPeriods.size} tiết",
+                            color = palette.secondaryText,
+                            fontSize = wSp(9.5f),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(5.dp))
@@ -425,7 +511,8 @@ fun LiveScenicWidgetPreviewCard(
                         fontSize = wSp(10.5f)
                     )
                 } else {
-                    val visible = selectPrioritizedPeriods(todayPeriods, 3)
+                    val maxVisible = if (middleTierMode == WidgetMiddleTierMode.HIDDEN) 4 else 3
+                    val visible = selectPrioritizedPeriods(todayPeriods, maxVisible)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         visible.forEach { period ->
                             val isNow = period.liveStatus == PeriodLiveStatus.TEACHING_NOW

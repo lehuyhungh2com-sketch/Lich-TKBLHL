@@ -885,6 +885,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateWidgetLayoutOptions(
+        rightCardMode: com.example.data.local.WidgetRightCardMode,
+        middleTierMode: com.example.data.local.WidgetMiddleTierMode,
+        showQuote: Boolean
+    ) {
+        widgetUpdateJob?.cancel()
+        widgetUpdateJob = viewModelScope.launch {
+            prefsRepo.setWidgetLayoutOptions(
+                rightCardMode = rightCardMode,
+                middleTierMode = middleTierMode,
+                showQuote = showQuote
+            )
+            WidgetUpdater.updateAllWidgets(app)
+        }
+    }
+
     fun refreshAllWidgetsNow() {
         viewModelScope.launch {
             ReminderAlarmReceiver.rescheduleFromLocal(app, app)

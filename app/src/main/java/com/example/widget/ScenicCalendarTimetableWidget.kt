@@ -49,6 +49,8 @@ import androidx.glance.unit.ColorProvider
 import com.example.LhlTimetableApp
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.WidgetMiddleTierMode
+import com.example.data.local.WidgetRightCardMode
 import com.example.data.remote.WeatherCodeMapper
 import com.example.domain.model.DailyForecast
 import com.example.domain.model.PeriodLiveStatus
@@ -96,10 +98,10 @@ class ScenicCalendarTimetableWidget : GlanceAppWidget() {
 /**
  * Widget 5 (Transparent Wallpaper-Blended Scenic Style inspired by Images 5 & 6):
  * - Tier 1: Hero Temperature + High/Low Glass Capsules (`☀ 26°C` / `🌙 20°C`) + Volumetric 3D Sun/Cloud +
- *   2026 Display Header + Dual Tear-Off Date Cards (`THG 12 | 01` & `T3 | 23•10`) + Two-Tone Lunar Capsule (`23/10 ÂL | Bính Ngọ`).
- * - Tier 2: 5-Day Horizontal 3D Weather Forecast Strip (Gold Weekday, 3D Icon, `↓ 20°` / `↑ 26°`).
- * - Tier 3: Personal Today's Timetable rendered in Image 5 & 6 Event-Pill Style (`[Tiết 1] • Lớp 8A1 – Tin học   07:15 - 08:00`)
- *   + Daily Inspirational Quote footer (`"✨ Cứ bước tiếp, những điều đẹp đẽ sẽ đến. ♡"`).
+ *   2026 Display Header + Dual Tear-Off Cards (`THG 12 | 01` & Configurable Right Card: `TUẦN | 13` / `H.NAY | T3` / `TIẾT | 03`)
+ *   + Two-Tone Lunar Capsule (`23/10 | Bính Ngọ`).
+ * - Tier 2: Configurable Middle Tier (5-Day 3D Forecast Strip, 7-Day Solar/Lunar Week Strip, or Hidden for max Timetable rows).
+ * - Tier 3: Personal Today's Timetable rendered in Image 5 & 6 Event-Pill Style + Optional Daily Inspirational Quote footer.
  */
 @Composable
 private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
@@ -112,6 +114,13 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
         Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_TODAY)
+        }
+    )
+
+    val openCalendarAction = actionStartActivity(
+        Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CALENDAR)
         }
     )
 
@@ -132,8 +141,11 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
     val isCompactHeight = size.height > 0.dp && size.height < 235.dp
     val isTall = size.height == 0.dp || size.height >= 295.dp
 
-    val showForecastTier = size.height == 0.dp || size.height >= 190.dp
+    val middleTierVisible = data.middleTierMode != WidgetMiddleTierMode.HIDDEN &&
+        (size.height == 0.dp || size.height >= 190.dp)
+
     val maxPeriodRows = when {
+        data.middleTierMode == WidgetMiddleTierMode.HIDDEN -> if (isCompactHeight) 3 else 5
         isCompactHeight -> 2
         size.height >= 340.dp -> 4
         else -> 3
@@ -148,6 +160,7 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
     } else {
         palette.cardTileBackground
     }
+    val allPeriods = data.morningPeriods + data.afternoonPeriods
 
     Column(
         modifier = GlanceModifier
@@ -164,7 +177,7 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                 .clickable(openTodayAction),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: Weekday + Giant Temperature + Condition + Location + High/Low Glass Capsules (Image 5)
+            // Left: Weekday + Giant Temperature + Condition + Location + High/Low Glass Capsules
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = data.today.vietnameseWeekday.uppercase(),
@@ -249,7 +262,7 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                 }
             }
 
-            // Center: Volumetric 3D Sun & Cloud Graphic (Image 5 centerpiece)
+            // Center: Volumetric 3D Sun & Cloud Graphic
             if (!isNarrow) {
                 Image(
                     provider = ImageProvider(data.scenicWeatherIconRes),
@@ -262,7 +275,7 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
 
             Spacer(modifier = GlanceModifier.width(4.dp))
 
-            // Right: Artistic Year "2026" + Dual Solar/Lunar Tear-Off Cards + Two-Tone Lunar Capsule (Image 5 & 6)
+            // Right: Artistic Year "2026" + Dual Tear-Off Cards + Two-Tone Lunar Capsule (Image 5 & 6)
             Column(horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -296,13 +309,22 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
 
                 Spacer(modifier = GlanceModifier.height(3.dp))
 
-                // Dual Tear-Off Mini Calendar Cards (Image 5: THG 10 | 31 and CN | 1)
+                // Dual Tear-Off Mini Cards:
+                // Left Card = Solar Month/Day (THG 12 / 01)
+                // Right Card = Non-redundant 2-character value (TUẦN / 13, H.NAY / T3, or TIẾT / 03)
+                // so it never duplicates the 23/10 Lunar capsule right below and never truncates!
                 val cardBg = if (palette.useLightText) Color(0x881E293B) else Color(0xE6FFFFFF)
+                val (rightHeader, rightValue) = when (data.rightCardMode) {
+                    WidgetRightCardMode.SCHOOL_WEEK -> "TUẦN" to "%02d".format(data.weekNumber)
+                    WidgetRightCardMode.WEEKDAY -> "H.NAY" to data.today.shortDayCode
+                    WidgetRightCardMode.PERIOD_COUNT -> "SỐ TIẾT" to "%02d".format(allPeriods.size)
+                }
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Solar Date Card
                     Column(
                         modifier = GlanceModifier
-                            .width(44.dp)
+                            .width(47.dp)
                             .cornerRadius(8.dp)
                             .background(cardBg),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -340,11 +362,10 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
 
                     Spacer(modifier = GlanceModifier.width(5.dp))
 
-                    // Weekday + Lunar Day Card (matching Image 5's orange header mini card)
-                    val lunarDayMonth = "${data.todayLunar.day}/${data.todayLunar.month}"
+                    // Secondary Tear-Off Card (School Week / Weekday / Period Count)
                     Column(
                         modifier = GlanceModifier
-                            .width(44.dp)
+                            .width(47.dp)
                             .cornerRadius(8.dp)
                             .background(cardBg),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -357,7 +378,7 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = data.today.shortDayCode,
+                                text = rightHeader,
                                 style = TextStyle(
                                     color = ColorProvider(Color(0xFF111827)),
                                     fontSize = data.sp(8.5f, minSp = 7.5f, maxSp = 10.5f),
@@ -368,15 +389,15 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                             )
                         }
                         Text(
-                            text = lunarDayMonth,
+                            text = rightValue,
                             style = TextStyle(
                                 color = ColorProvider(palette.primaryText),
-                                fontSize = data.sp(11.5f, minSp = 9.5f, maxSp = 15f),
+                                fontSize = data.sp(15.5f, minSp = 12.5f, maxSp = 20f),
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             ),
                             maxLines = 1,
-                            modifier = GlanceModifier.padding(vertical = 4.dp)
+                            modifier = GlanceModifier.padding(vertical = 2.dp)
                         )
                     }
                 }
@@ -384,11 +405,12 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                 Spacer(modifier = GlanceModifier.height(4.dp))
 
                 // Two-Tone Lunar Capsule from Image 6: [ 23/10 ÂL | Bính Ngọ ]
-                val lunarShort = "${data.todayLunar.day}/${data.todayLunar.month}${if (data.todayLunar.isLeap) "N" else ""}"
+                val lunarShort = "${data.todayLunar.day}/${data.todayLunar.month}${if (data.todayLunar.isLeap) "N" else ""} ÂL"
                 Row(
                     modifier = GlanceModifier
                         .cornerRadius(999.dp)
                         .background(if (palette.useLightText) Color(0x660F172A) else Color(0x260F172A))
+                        .clickable(openCalendarAction)
                         .padding(horizontal = 3.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -422,31 +444,62 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
             }
         }
 
-        // ==================== TIER 2: 5-DAY HORIZONTAL FORECAST STRIP (IMAGE 5 & 6) ====================
-        val forecastDays = data.forecasts5Days.ifEmpty { data.forecasts4Days }
-        if (showForecastTier && forecastDays.isNotEmpty()) {
-            Spacer(modifier = GlanceModifier.height(tierGap))
-            ScenicHairlineDivider(palette.dividerColor)
-            Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 4.dp else 6.dp))
+        // ==================== TIER 2: CONFIGURABLE MIDDLE TIER (5-DAY FORECAST or 7-DAY WEEK STRIP) ====================
+        if (middleTierVisible) {
+            when (data.middleTierMode) {
+                WidgetMiddleTierMode.FORECAST_5D -> {
+                    val forecastDays = data.forecasts5Days.ifEmpty { data.forecasts4Days }
+                    if (forecastDays.isNotEmpty()) {
+                        Spacer(modifier = GlanceModifier.height(tierGap))
+                        ScenicHairlineDivider(palette.dividerColor)
+                        Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 4.dp else 6.dp))
 
-            val visibleForecasts = forecastDays.take(if (isNarrow) 4 else 5)
-            Row(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .wrapContentHeight()
-                    .clickable(openTodayAction),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                visibleForecasts.forEachIndexed { idx, fc ->
-                    ScenicForecastColumn(
-                        index = idx,
-                        forecast = fc,
-                        data = data,
-                        goldAccent = goldAccent,
-                        palette = palette,
-                        modifier = GlanceModifier.defaultWeight()
-                    )
+                        val visibleForecasts = forecastDays.take(if (isNarrow) 4 else 5)
+                        Row(
+                            modifier = GlanceModifier
+                                .fillMaxWidth()
+                                .wrapContentHeight()
+                                .clickable(openTodayAction),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            visibleForecasts.forEachIndexed { idx, fc ->
+                                ScenicForecastColumn(
+                                    index = idx,
+                                    forecast = fc,
+                                    data = data,
+                                    goldAccent = goldAccent,
+                                    palette = palette,
+                                    modifier = GlanceModifier.defaultWeight()
+                                )
+                            }
+                        }
+                    }
                 }
+
+                WidgetMiddleTierMode.WEEK_STRIP_7D -> {
+                    Spacer(modifier = GlanceModifier.height(tierGap))
+                    ScenicHairlineDivider(palette.dividerColor)
+                    Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 4.dp else 6.dp))
+
+                    Row(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .wrapContentHeight()
+                            .clickable(openCalendarAction),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        data.weekStrip.forEach { dayItem ->
+                            ScenicWeekStripDayColumn(
+                                item = dayItem,
+                                data = data,
+                                palette = palette,
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                        }
+                    }
+                }
+
+                WidgetMiddleTierMode.HIDDEN -> Unit
             }
         }
 
@@ -461,8 +514,6 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                 .wrapContentHeight()
                 .clickable(openTimetableAction)
         ) {
-            val allPeriods = data.morningPeriods + data.afternoonPeriods
-
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -560,8 +611,8 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                 }
             }
 
-            // Inspirational quote footer matching Image 6 ("Cứ bước tiếp, những điều đẹp đẽ sẽ đến. ♡")
-            if (isTall) {
+            // Optional Inspirational Quote footer matching Image 6
+            if (isTall && data.showQuoteOnWidget) {
                 Spacer(modifier = GlanceModifier.height(5.dp))
                 Text(
                     text = "“ ${data.dailyQuote} ”",
@@ -576,6 +627,77 @@ private fun ScenicCalendarTimetableContent(data: WidgetRenderData) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ScenicWeekStripDayColumn(
+    item: WeekStripDay,
+    data: WidgetRenderData,
+    palette: WidgetPalette,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    val isToday = item.isToday
+    val isSun = item.solar.isSunday
+    val dayHeaderColor = when {
+        isToday -> Color.White
+        isSun -> palette.sundayColor
+        else -> palette.secondaryText
+    }
+    val solarNumColor = when {
+        isToday -> Color.White
+        isSun -> palette.sundayColor
+        else -> palette.primaryText
+    }
+    val lunarNumColor = when {
+        isToday -> Color(0xFFFFEDD5)
+        item.lunar.isSpecialLunarDay -> palette.accentOrange
+        else -> palette.secondaryText
+    }
+
+    val boxMod = if (isToday) {
+        modifier
+            .cornerRadius(12.dp)
+            .background(Color(0xFFEA580C))
+            .padding(vertical = 4.dp, horizontal = 2.dp)
+    } else {
+        modifier.padding(vertical = 4.dp, horizontal = 2.dp)
+    }
+
+    Column(
+        modifier = boxMod,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = item.solar.shortDayCode,
+            style = TextStyle(
+                color = ColorProvider(dayHeaderColor),
+                fontSize = data.sp(9f, minSp = 8f),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            ),
+            maxLines = 1
+        )
+        Text(
+            text = "${item.solar.day}",
+            style = TextStyle(
+                color = ColorProvider(solarNumColor),
+                fontSize = data.sp(13f, minSp = 11f, maxSp = 17f),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            ),
+            maxLines = 1
+        )
+        Text(
+            text = item.lunar.formatCellLabel(),
+            style = TextStyle(
+                color = ColorProvider(lunarNumColor),
+                fontSize = data.sp(8.5f, minSp = 7.5f),
+                fontWeight = if (item.lunar.isSpecialLunarDay || isToday) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.Center
+            ),
+            maxLines = 1
+        )
     }
 }
 

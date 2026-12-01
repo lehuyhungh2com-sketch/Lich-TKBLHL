@@ -88,6 +88,8 @@ import com.example.data.local.AppFontScale
 import com.example.data.local.AppThemeMode
 import com.example.data.local.UserPreferencesState
 import com.example.data.local.WidgetCornerStyle
+import com.example.data.local.WidgetMiddleTierMode
+import com.example.data.local.WidgetRightCardMode
 import com.example.data.local.WidgetTextTheme
 import com.example.domain.lunar.VnTime
 import com.example.domain.model.TimetableCalculator
@@ -124,6 +126,7 @@ fun SettingsScreen(
     onSendTestNotification: () -> Unit,
     onToggleGpsLocation: (Boolean) -> Unit,
     onUpdateWidgetAppearance: (Boolean, Float, WidgetTextTheme, WidgetCornerStyle, Float, Boolean) -> Unit,
+    onUpdateWidgetLayoutOptions: (WidgetRightCardMode, WidgetMiddleTierMode, Boolean) -> Unit = { _, _, _ -> },
     onRefreshWidgetsNow: () -> Unit,
     onLogout: () -> Unit,
     onCheckAppUpdate: () -> Unit = {},
@@ -1112,6 +1115,129 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Làm mới tất cả Widget ngay")
+                    }
+                }
+            }
+
+            // 5B. ADVANCED WIDGET LAYOUT & CONTENT OPTIONS
+            item {
+                fun saveLayoutOptions(
+                    rightCard: WidgetRightCardMode = prefs.widgetRightCardMode,
+                    middleTier: WidgetMiddleTierMode = prefs.widgetMiddleTierMode,
+                    showQuote: Boolean = prefs.widgetShowQuote
+                ) {
+                    onUpdateWidgetLayoutOptions(rightCard, middleTier, showQuote)
+                }
+
+                SettingsSectionCard(
+                    icon = Icons.Rounded.Widgets,
+                    title = "Tùy chọn bố cục Widget 3D & Bộ sưu tập"
+                ) {
+                    Text(
+                        text = "Ô lịch phụ góc trên phải (cạnh ô Ngày Dương)",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "Chọn nội dung hiển thị để không trùng lặp với viên thuốc Ngày Âm bên dưới",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SegmentedOptionBar(
+                        options = WidgetRightCardMode.entries.map {
+                            SegmentOption(it, it.label, "widget_right_card_${it.key}")
+                        },
+                        selected = prefs.widgetRightCardMode,
+                        onSelect = { saveLayoutOptions(rightCard = it) }
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "Tầng giữa của Widget 3D",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "Chuyển giữa Dự báo thời tiết 5 ngày, Thanh tuần 7 ngày hoặc Ẩn để hiển thị nhiều tiết TKB hơn",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SegmentedOptionBar(
+                        options = WidgetMiddleTierMode.entries.map {
+                            SegmentOption(it, it.label, "widget_middle_tier_${it.key}")
+                        },
+                        selected = prefs.widgetMiddleTierMode,
+                        onSelect = { saveLayoutOptions(middleTier = it) }
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hiển thị câu danh ngôn / lời chúc mỗi ngày",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "Dòng chữ truyền cảm hứng ở cuối Widget 3D",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = prefs.widgetShowQuote,
+                            onCheckedChange = { saveLayoutOptions(showQuote = it) },
+                            modifier = Modifier.testTag("switch_widget_show_quote")
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+
+                    Text(
+                        text = "5 mẫu Widget có sẵn khi nhấn giữ màn hình chính:",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val widgetCatalog = listOf(
+                        "1. Lịch Nghệ Thuật 3D & TKB" to "3 tầng trong suốt tiệp hình nền: Thời tiết 3D, Lịch xé + Can Chi, Dự báo 5N/Tuần 7N & TKB",
+                        "2. Thời tiết 4 ngày & TKB" to "Dự báo 4 ngày kèm bảng TKB 2 cột Sáng/Chiều trực quan",
+                        "3. Lịch, Thời tiết & TKB" to "Đồng hồ số lớn, thanh lịch 7 ngày Âm-Dương & TKB hôm nay",
+                        "4. TKB Hôm nay (Gọn)" to "Tập trung 100% vào danh sách tiết dạy Sáng & Chiều và đếm ngược",
+                        "5. Lịch Âm & Thời tiết" to "Đồng hồ, Lịch Âm-Dương 7 ngày và Dự báo thời tiết"
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        widgetCatalog.forEach { (name, desc) ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = desc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -331,6 +331,7 @@ private fun LhlTimetableRoot(
                             onSendTestNotification = viewModel::sendTestReminderNotification,
                             onToggleGpsLocation = viewModel::setUseGpsLocation,
                             onUpdateWidgetAppearance = viewModel::updateWidgetAppearance,
+                            onUpdateWidgetLayoutOptions = viewModel::updateWidgetLayoutOptions,
                             onRefreshWidgetsNow = viewModel::refreshAllWidgetsNow,
                             onLogout = viewModel::logout,
                             onCheckAppUpdate = { viewModel.checkForAppUpdate(manual = true) },

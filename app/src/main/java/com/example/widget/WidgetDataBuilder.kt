@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.sp
 import com.example.LhlTimetableApp
 import com.example.data.local.LessonNoteEntity
 import com.example.data.local.WidgetCornerStyle
+import com.example.data.local.WidgetMiddleTierMode
+import com.example.data.local.WidgetRightCardMode
 import com.example.data.local.WidgetTextTheme
 import com.example.data.remote.WeatherCodeMapper
 import com.example.domain.lunar.LunarCalendar
@@ -76,6 +78,9 @@ data class WidgetRenderData(
     val fontScale: Float,
     val fontDeltaSp: Float,
     val showSubjectOnWidget: Boolean,
+    val rightCardMode: WidgetRightCardMode = WidgetRightCardMode.SCHOOL_WEEK,
+    val middleTierMode: WidgetMiddleTierMode = WidgetMiddleTierMode.FORECAST_5D,
+    val showQuoteOnWidget: Boolean = true,
     val dailyQuote: String,
     val palette: WidgetPalette
 ) {
@@ -221,6 +226,9 @@ object WidgetDataBuilder {
             fontScale = prefs.widgetFontScale,
             fontDeltaSp = prefs.widgetFontDeltaSp,
             showSubjectOnWidget = prefs.widgetShowSubject,
+            rightCardMode = prefs.widgetRightCardMode,
+            middleTierMode = prefs.widgetMiddleTierMode,
+            showQuoteOnWidget = prefs.widgetShowQuote,
             dailyQuote = dailyQuoteFor(today),
             palette = palette
         )
