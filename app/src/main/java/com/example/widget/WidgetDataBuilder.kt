@@ -51,14 +51,17 @@ data class WidgetRenderData(
     val now: VnTime,
     val greeting: String,
     val solarDateText: String,
+    val todayLunar: LunarDate,
     val lunarBadgeText: String,
     val lunarShortText: String,
     val weekStrip: List<WeekStripDay>,
     val weather: WeatherSnapshot?,
     val weatherDesc: String,
     val weatherIconRes: Int,
+    val scenicWeatherIconRes: Int,
     val forecasts3Days: List<DailyForecast>,
     val forecasts4Days: List<DailyForecast>,
+    val forecasts5Days: List<DailyForecast>,
     val isLoggedIn: Boolean,
     val teacherName: String,
     val weekNumber: Int,
@@ -73,6 +76,7 @@ data class WidgetRenderData(
     val fontScale: Float,
     val fontDeltaSp: Float,
     val showSubjectOnWidget: Boolean,
+    val dailyQuote: String,
     val palette: WidgetPalette
 ) {
     fun sp(baseSp: Float, minSp: Float = 8.5f, maxSp: Float = 38f) =
@@ -180,9 +184,11 @@ object WidgetDataBuilder {
         )
 
         val weatherCode = weather?.weatherCode ?: 2
+        val isDay = weather?.isDay ?: (now.hour in 6..17)
         val weatherDesc = weather?.let { WeatherCodeMapper.descriptionVietnamese(it.weatherCode) }
             ?: "Chạm để cập nhật"
         val weatherIconRes = WeatherCodeMapper.widgetIconRes(weatherCode)
+        val scenicWeatherIconRes = WeatherCodeMapper.scenic3dIconRes(weatherCode, isDay = isDay)
         val lunarShort = "${todayLunar.day}/${todayLunar.month}${if (todayLunar.isLeap) "N" else ""} ÂL"
 
         return WidgetRenderData(
@@ -190,14 +196,17 @@ object WidgetDataBuilder {
             now = now,
             greeting = now.greetingVietnamese(),
             solarDateText = today.formatFullVietnamese(),
+            todayLunar = todayLunar,
             lunarBadgeText = todayLunar.formatBadge(),
             lunarShortText = lunarShort,
             weekStrip = strip,
             weather = weather,
             weatherDesc = weatherDesc,
             weatherIconRes = weatherIconRes,
+            scenicWeatherIconRes = scenicWeatherIconRes,
             forecasts3Days = weather?.dailyForecasts?.take(3).orEmpty(),
             forecasts4Days = weather?.dailyForecasts?.take(4).orEmpty(),
+            forecasts5Days = weather?.dailyForecasts?.take(5).orEmpty(),
             isLoggedIn = teacher != null,
             teacherName = teacher?.displayShortName.orEmpty(),
             weekNumber = snapshot.weekNumber,
@@ -212,8 +221,25 @@ object WidgetDataBuilder {
             fontScale = prefs.widgetFontScale,
             fontDeltaSp = prefs.widgetFontDeltaSp,
             showSubjectOnWidget = prefs.widgetShowSubject,
+            dailyQuote = dailyQuoteFor(today),
             palette = palette
         )
+    }
+
+    fun dailyQuoteFor(date: VnDate): String {
+        val quotes = listOf(
+            "Cứ bước tiếp, những điều đẹp đẽ sẽ đến. ♡",
+            "Thở sâu, mỉm cười rồi tiếp tục hành trình. ♡",
+            "Mỗi tiết học là một hạt mầm gieo xuống tương lai. ♡",
+            "Bình yên trong tâm, vững vàng trên bục giảng. ♡",
+            "Gieo tận tâm hôm nay, gặt nụ cười ngày mai. ♡",
+            "Hãy dịu dàng với chính mình sau những giờ lên lớp. ♡",
+            "Một ngày mới an lành, tràn đầy năng lượng tích cực. ♡"
+        )
+        val idx = ((date.year * 37 + date.month * 13 + date.day) % quotes.size).let {
+            if (it < 0) it + quotes.size else it
+        }
+        return quotes[idx]
     }
 
     fun detectUseLightText(

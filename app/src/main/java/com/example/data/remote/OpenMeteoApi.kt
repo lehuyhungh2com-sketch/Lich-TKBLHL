@@ -42,7 +42,7 @@ interface OpenMeteoApi {
         @Query("current") current: String = "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day",
         @Query("daily") daily: String = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         @Query("timezone") timezone: String = "Asia/Ho_Chi_Minh",
-        @Query("forecast_days") forecastDays: Int = 4
+        @Query("forecast_days") forecastDays: Int = 6
     ): OpenMeteoResponse
 
     companion object {
@@ -95,5 +95,15 @@ object WeatherCodeMapper {
         51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> R.drawable.ic_weather_rain
         95, 96, 99 -> R.drawable.ic_weather_storm
         else -> R.drawable.ic_weather_cloudy
+    }
+
+    @DrawableRes
+    fun scenic3dIconRes(code: Int, isDay: Boolean = true): Int = when (code) {
+        0 -> if (isDay) R.drawable.ic_weather_3d_sunny else R.drawable.ic_weather_3d_night
+        1, 2 -> if (isDay) R.drawable.ic_weather_3d_partly_cloudy else R.drawable.ic_weather_3d_night
+        3, 45, 48 -> R.drawable.ic_weather_3d_cloudy
+        51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> R.drawable.ic_weather_3d_rain
+        95, 96, 99 -> R.drawable.ic_weather_3d_storm
+        else -> R.drawable.ic_weather_3d_cloudy
     }
 }

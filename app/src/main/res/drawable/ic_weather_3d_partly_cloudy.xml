@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Sun outer glow -->
+    <path android:pathData="M33,4 A27,27 0,1 1,32.99 4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="33"
+                android:centerY="31"
+                android:gradientRadius="27">
+                <item android:color="#66FDE047" android:offset="0.0" />
+                <item android:color="#2CF59E0B" android:offset="0.62" />
+                <item android:color="#00F59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 3D Golden Sun behind cloud -->
+    <path android:pathData="M33,12 A18,18 0,1 1,32.99 12 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="27"
+                android:centerY="23"
+                android:gradientRadius="23">
+                <item android:color="#FFFFFBEB" android:offset="0.0" />
+                <item android:color="#FFFDE047" android:offset="0.35" />
+                <item android:color="#FFF59E0B" android:offset="0.76" />
+                <item android:color="#FFEA580C" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft shadow beneath cloud -->
+    <path
+        android:fillColor="#2A0F172A"
+        android:pathData="M21,59 L55,59 C60,59 63,56 63,53 C63,50 58,49 52,49 L25,49 C18,49 14,52 14,55 C14,57.5 17,59 21,59 Z" />
+    <!-- Volumetric fluffy 3D cloud -->
+    <path android:pathData="M22,56 L55,56 C61.5,56 66,51.2 66,45.2 C66,39.8 62.1,35.3 56.8,34.5 C55.2,26.8 48.5,21.5 40.5,21.5 C32.8,21.5 26.4,26.9 24.9,34.2 C18.5,34.8 13.5,39.9 13.5,46.2 C13.5,51.7 17.3,56 22,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="38"
+                android:startY="21"
+                android:endX="42"
+                android:endY="57">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFF1F5F9" android:offset="0.58" />
+                <item android:color="#FFCBD5E1" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Cloud top warm highlight -->
+    <path
+        android:fillColor="#88FFFFFF"
+        android:pathData="M29,34 C31,27 36,24 41.5,24.5 C46,25 49.5,28 51,32 C46,29.5 39,29.5 33,33 C31.2,34.2 29.8,35 29,34 Z" />
+</vector>

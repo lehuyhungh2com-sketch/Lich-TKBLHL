@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Back cloud layer -->
+    <path android:pathData="M24,42 L54,42 C59.5,42 64,37.8 64,32.5 C64,27.7 60.4,23.8 55.6,23.1 C54.1,16.9 48.5,12.5 41.8,12.5 C35.3,12.5 29.8,17 28.4,23.1 C23,23.8 19,28.1 19,33.5 C19,38.2 21.3,42 24,42 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="40"
+                android:startY="12"
+                android:endX="42"
+                android:endY="42">
+                <item android:color="#FFE2E8F0" android:offset="0.0" />
+                <item android:color="#FF94A3B8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft bottom shadow -->
+    <path
+        android:fillColor="#260F172A"
+        android:pathData="M16,59 L53,59 C58,59 61,56 61,53 C61,50 56,49 49,49 L21,49 C14,49 10,52 10,55 C10,57.5 13,59 16,59 Z" />
+    <!-- Front volumetric cloud -->
+    <path android:pathData="M18,56 L51,56 C57.8,56 62.5,51.2 62.5,44.9 C62.5,39.3 58.3,34.7 52.8,33.9 C51.1,26.1 44.3,20.8 36.1,20.8 C28.1,20.8 21.6,26.3 20.1,33.8 C13.5,34.5 8.5,39.8 8.5,46.2 C8.5,51.8 12.7,56 18,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="20"
+                android:endX="37"
+                android:endY="56">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFF1F5F9" android:offset="0.55" />
+                <item android:color="#FFCBD5E1" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top glossy puff highlight -->
+    <path
+        android:fillColor="#88FFFFFF"
+        android:pathData="M24,33 C26,26.5 31.5,23.5 37,24 C42,24.5 45.5,27.5 47,31.5 C42,29 35,29 29,32.5 Z" />
+</vector>

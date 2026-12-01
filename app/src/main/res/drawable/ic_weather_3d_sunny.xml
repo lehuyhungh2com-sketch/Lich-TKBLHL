@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Outer soft golden aura -->
+    <path android:pathData="M36,4 A32,32 0,1 1,35.99 4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="36"
+                android:centerY="36"
+                android:gradientRadius="32">
+                <item android:color="#66FDE047" android:offset="0.0" />
+                <item android:color="#33F59E0B" android:offset="0.58" />
+                <item android:color="#00F59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 3D glowing sun sphere -->
+    <path android:pathData="M36,14 A22,22 0,1 1,35.99 14 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="28"
+                android:centerY="26"
+                android:gradientRadius="29">
+                <item android:color="#FFFFFBEB" android:offset="0.0" />
+                <item android:color="#FFFDE047" android:offset="0.32" />
+                <item android:color="#FFF59E0B" android:offset="0.74" />
+                <item android:color="#FFEA580C" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Specular upper highlight -->
+    <path
+        android:fillColor="#55FFFFFF"
+        android:pathData="M24,22 C28,17 36,16 42,19 C36,20 29,23 25,29 C23,27 22,24 24,22 Z" />
+</vector>

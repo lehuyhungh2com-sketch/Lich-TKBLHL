@@ -93,6 +93,7 @@ import com.example.domain.lunar.VnTime
 import com.example.domain.model.TimetableCalculator
 import com.example.notification.AlarmScheduler
 import com.example.ui.MainUiState
+import com.example.ui.components.LiveScenicWidgetPreviewCard
 import com.example.ui.components.LiveTimetableOnlyPreviewCard
 import com.example.ui.components.LiveWeatherTimetablePreviewCard
 import com.example.ui.components.LiveWidgetPreviewCard
@@ -811,9 +812,10 @@ fun SettingsScreen(
                 ) {
                     SegmentedOptionBar(
                         options = listOf(
-                            SegmentOption(0, "TKB Hôm nay", "preview_widget_tkb"),
-                            SegmentOption(1, "Đồng hồ", "preview_widget_clock"),
-                            SegmentOption(2, "Thời tiết 4N", "preview_widget_weather")
+                            SegmentOption(0, "3 Tầng 3D", "preview_widget_scenic"),
+                            SegmentOption(1, "TKB Hôm nay", "preview_widget_tkb"),
+                            SegmentOption(2, "Đồng hồ", "preview_widget_clock"),
+                            SegmentOption(3, "Thời tiết 4N", "preview_widget_weather")
                         ),
                         selected = previewWidgetTab,
                         onSelect = { previewWidgetTab = it }
@@ -822,7 +824,21 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     when (previewWidgetTab) {
-                        0 -> LiveTimetableOnlyPreviewCard(
+                        0 -> LiveScenicWidgetPreviewCard(
+                            today = uiState.todayDate,
+                            now = uiState.nowTime,
+                            weather = uiState.weather,
+                            todayPeriods = widgetTodayPeriods,
+                            weekNumber = uiState.currentWeekNumber,
+                            transparentMode = liveIsTransparent,
+                            opacity = liveOpacity,
+                            textTheme = prefs.widgetTextTheme,
+                            cornerStyle = prefs.widgetCornerStyle,
+                            fontScale = liveFontScale,
+                            showSubject = prefs.widgetShowSubject,
+                            isSundayPreview = uiState.isSundayPreview
+                        )
+                        1 -> LiveTimetableOnlyPreviewCard(
                             today = uiState.todayDate,
                             now = uiState.nowTime,
                             teacherName = uiState.currentTeacher?.displayShortName ?: "Giáo viên",
@@ -836,7 +852,7 @@ fun SettingsScreen(
                             showSubject = prefs.widgetShowSubject,
                             isSundayPreview = uiState.isSundayPreview
                         )
-                        1 -> LiveWidgetPreviewCard(
+                        2 -> LiveWidgetPreviewCard(
                             today = uiState.todayDate,
                             now = uiState.nowTime,
                             weather = uiState.weather,

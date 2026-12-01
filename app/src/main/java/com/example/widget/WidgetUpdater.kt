@@ -16,5 +16,6 @@ object WidgetUpdater {
         runCatching { CalendarWeatherWidget().updateAll(context) }
         runCatching { TimetableOnlyWidget().updateAll(context) }
         runCatching { WeatherForecastTimetableWidget().updateAll(context) }
+        runCatching { ScenicCalendarTimetableWidget().updateAll(context) }
     }
 }

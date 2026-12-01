@@ -1,5 +1,12 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v3.7 (Build 9)
+- Bổ sung mẫu Widget mới **"Lịch Nghệ Thuật 3D & TKB"** theo bố cục 3 tầng gọn đẹp:
+  - Tầng trên: Nhiệt độ lớn, biểu tượng thời tiết 3D nổi khối trong suốt, thẻ tờ lịch Dương – Âm và năm Can Chi.
+  - Tầng giữa: Dải dự báo thời tiết 5 ngày ngang gọn mắt.
+  - Tầng dưới: Lịch dạy cá nhân hôm nay với thẻ tiết phân màu nổi bật (Đang dạy, Tiếp theo, Sáng, Chiều) kèm giờ vào lớp và đếm ngược trực tiếp.
+- Bổ sung bản xem trước trực tiếp mẫu Widget 3 tầng 3D ngay trong mục Cài đặt (hỗ trợ nền trong suốt hoàn toàn, độ mờ kính, màu chữ và cỡ chữ).
+
 ## v3.6 (Build 8)
 - Bổ sung tính năng **Tạo nhanh tin nhắn Zalo xin đổi tiết / nhờ dạy thay** ngay trên thẻ giáo viên gợi ý trong mục Tra cứu & Đổi tiết.
 - Tự động soạn sẵn mẫu tin nhắn lịch sự, đầy đủ thông tin Tuần, Thứ/Ngày, Buổi, Tiết, giờ học, Lớp, Môn và gợi ý tiết đổi chéo; hỗ trợ **Gửi Zalo 1 chạm**, chỉnh sửa lý do nhanh hoặc sao chép nội dung.

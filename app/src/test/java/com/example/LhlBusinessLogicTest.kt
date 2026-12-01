@@ -785,4 +785,36 @@ class LhlBusinessLogicTest {
         assertTrue(coverMessage.contains("Buổi Sáng · Tiết 2"))
         assertTrue(coverMessage.contains("do có việc bận đột xuất"))
     }
+
+    @Test
+    fun scenicWidget_selectPrioritizedPeriods_keepsActiveAndUpcomingFirst() {
+        val base = ResolvedPeriod(
+            slotId = "p1", week = 12, day = "T2", period = 1, session = "morning",
+            classId = "7A1", className = "7A1", subjectId = "sub-tin", subjectName = "Tin học",
+            subjectShort = "Tin", teacherId = "gv1", teacherShortName = "Hùng", room = "P1",
+            note = null, customLabel = null, startTime = VnTime(7, 15), endTime = VnTime(8, 0)
+        )
+        val periods = listOf(
+            base.copy(slotId = "p1", period = 1, liveStatus = PeriodLiveStatus.PAST),
+            base.copy(slotId = "p2", period = 2, liveStatus = PeriodLiveStatus.PAST),
+            base.copy(slotId = "p3", period = 3, liveStatus = PeriodLiveStatus.TEACHING_NOW),
+            base.copy(slotId = "p4", period = 4, liveStatus = PeriodLiveStatus.NEXT_PERIOD),
+            base.copy(slotId = "p5", period = 5, liveStatus = PeriodLiveStatus.UPCOMING)
+        )
+        val visible = com.example.widget.selectPrioritizedPeriods(periods, maxCount = 3)
+        assertEquals(listOf("p3", "p4", "p5"), visible.map { it.slotId })
+
+        assertEquals(
+            R.drawable.ic_weather_3d_sunny,
+            com.example.data.remote.WeatherCodeMapper.scenic3dIconRes(0, isDay = true)
+        )
+        assertEquals(
+            R.drawable.ic_weather_3d_night,
+            com.example.data.remote.WeatherCodeMapper.scenic3dIconRes(0, isDay = false)
+        )
+        assertEquals(
+            R.drawable.ic_weather_3d_rain,
+            com.example.data.remote.WeatherCodeMapper.scenic3dIconRes(61, isDay = true)
+        )
+    }
 }
