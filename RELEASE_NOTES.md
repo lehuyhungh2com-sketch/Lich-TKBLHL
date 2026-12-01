@@ -1,5 +1,12 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v3.8 (Build 10)
+- Nâng cấp Widget **"Lịch Nghệ Thuật 3D & TKB"** theo phong cách trong suốt tiệp hoàn toàn vào hình nền điện thoại:
+  - Tầng trên: Nhiệt độ lớn kèm thẻ Cao/Thấp (`☀ 26°C` / `🌙 20°C`), biểu tượng Thời tiết 3D nổi khối, bộ đôi tờ lịch xé (Tháng/Ngày & Tuần dạy / Thứ / Tiết) và viên nang Âm lịch – Can Chi 2 tông màu.
+  - Tầng giữa tùy biến 3 chế độ trong Cài đặt: **Dự báo 5 ngày 3D**, **Thanh tuần 7 ngày Dương/Âm** hoặc **Ẩn tầng giữa** để ưu tiên tối đa dòng Thời khóa biểu.
+  - Tầng dưới: Lịch dạy cá nhân dạng thẻ pill kính mờ có vạch màu nhấn theo trạng thái tiết dạy kèm câu danh ngôn truyền cảm hứng mỗi ngày.
+- Tự động tăng mã Build (`versionCode`) cho mỗi lần đẩy code lên GitHub để ứng dụng trên điện thoại luôn nhận diện ngay bản cập nhật mới.
+
 ## v3.7 (Build 9)
 - Bổ sung mẫu Widget mới **"Lịch Nghệ Thuật 3D & TKB"** theo bố cục 3 tầng gọn đẹp:
   - Tầng trên: Nhiệt độ lớn, biểu tượng thời tiết 3D nổi khối trong suốt, thẻ tờ lịch Dương – Âm và năm Can Chi.

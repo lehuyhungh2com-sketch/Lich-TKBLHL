@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -21,11 +21,15 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Read app version metadata
+      - name: Read and stamp app version metadata
         id: app_meta
         run: |
-          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          BASE_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          RUN_NUM=${GITHUB_RUN_NUMBER:-0}
+          VERSION_CODE=$(( BASE_CODE + RUN_NUM ))
+          sed -i -E "s/versionCode\s*=\s*[0-9]+/versionCode = ${VERSION_CODE}/" app/build.gradle.kts
+          echo "Stamped APK with versionName=${VERSION_NAME}, versionCode=${VERSION_CODE} (base=${BASE_CODE} + run=${RUN_NUM})"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_name=Lich-TKB-LHL-v${VERSION_NAME}-vc${VERSION_CODE}.apk" >> "$GITHUB_OUTPUT"
@@ -51,10 +55,14 @@ jobs:
         env:
           GS_SECRET: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if echo "$GS_SECRET" | grep -q '"project_info"'; then
-            printf '%s' "$GS_SECRET" > app/google-services.json
-          else
-            printf '%s' "$GS_SECRET" | tr -d '\n\r ' | base64 -d > app/google-services.json
+          if [ -n "$GS_SECRET" ]; then
+            if echo "$GS_SECRET" | grep -q '"project_info"'; then
+              printf '%s' "$GS_SECRET" > app/google-services.json
+            else
+              printf '%s' "$GS_SECRET" | tr -d '\n\r ' | base64 -d > app/google-services.json
+            fi
+          elif [ -f app/google-services.json ]; then
+            echo "Using existing app/google-services.json from repository."
           fi
 
       - name: Set up Gradle

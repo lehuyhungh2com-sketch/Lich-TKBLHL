@@ -49,10 +49,13 @@ interface GitHubReleasesApi {
                 val req = chain.request().newBuilder()
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "LhlTimetableAndroidApp")
+                    .header("Cache-Control", "no-cache, no-store, max-age=0")
+                    .header("Pragma", "no-cache")
                     .build()
                 chain.proceed(req)
             }
             return OkHttpClient.Builder()
+                .cache(null)
                 .addInterceptor(headerInterceptor)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(45, TimeUnit.SECONDS)

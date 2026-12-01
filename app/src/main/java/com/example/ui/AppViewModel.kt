@@ -950,7 +950,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             isChecking = false,
                             availableUpdate = null,
                             statusMessage = if (manual) {
-                                "Bạn đang dùng phiên bản mới nhất (${outcome.currentVersionName})."
+                                "Bạn đang dùng phiên bản mới nhất (${outcome.currentVersionName} • Build ${outcome.currentVersionCode})."
                             } else null,
                             errorMessage = null
                         )
