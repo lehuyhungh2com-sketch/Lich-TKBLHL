@@ -35,6 +35,8 @@ import com.example.domain.model.TimetableSlot
 import com.example.domain.model.WeatherSnapshot
 import com.example.domain.model.WeekInfo
 import com.example.domain.model.WorkloadStatsSummary
+import com.example.domain.model.CampusInfo
+import com.example.domain.model.CampusFirebaseConfig
 import com.example.notification.NotificationHelper
 import com.example.notification.ReminderAlarmReceiver
 import com.example.widget.WidgetUpdater
@@ -91,7 +93,9 @@ data class MainUiState(
     val syncStatusBanner: String? = null,
     val loginLoading: Boolean = false,
     val loginError: String? = null,
-    val appUpdate: AppUpdateUiState = AppUpdateUiState()
+    val appUpdate: AppUpdateUiState = AppUpdateUiState(),
+    val selectedCampusId: String = "main",
+    val campuses: List<CampusInfo> = CampusInfo.STANDARD_CAMPUSES
 ) {
     val isLoggedIn: Boolean get() = preferences.isLoggedIn && currentTeacher != null
     val homeroomClassId: String? get() = homeroomClass?.id ?: currentTeacher?.homeroomClass
@@ -161,6 +165,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val transientStatus = MutableStateFlow(TransientStatus())
     private var widgetUpdateJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private val cachedCampusConfigsState = MutableStateFlow<Map<String, com.example.domain.model.CampusFirebaseConfig>>(emptyMap())
+
+    init {
+        viewModelScope.launch {
+            val prefs = prefsRepo.getSnapshot()
+            val initialCampus = prefs.selectedCampusId.ifBlank { "main" }
+            schoolRepo.setActiveCampus(initialCampus)
+            runCatching {
+                val configs = schoolRepo.fetchCampusFirebaseConfigs()
+                cachedCampusConfigsState.value = configs
+            }
+            syncNow(force = false)
+        }
+    }
+
+
+    fun switchCampus(campusId: String) {
+        viewModelScope.launch {
+            transientStatus.value = transientStatus.value.copy(isSyncing = true, syncStatusBanner = "Đang chuyển phân hiệu...")
+            schoolRepo.setActiveCampus(campusId)
+            runCatching {
+                val configs = schoolRepo.fetchCampusFirebaseConfigs()
+                cachedCampusConfigsState.value = configs
+            }
+            val outcome = schoolRepo.syncIncremental(force = true)
+            transientStatus.value = transientStatus.value.copy(
+                isSyncing = false,
+                syncStatusBanner = if (outcome.success) "Đã chuyển phân hiệu thành công." else outcome.message
+            )
+        }
+    }
 
     private val catalogFlow = combine(
         schoolRepo.schoolConfigFlow,
@@ -317,6 +352,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         effectiveSelectedWeekFlow,
         slotsAndStatsBundleFlow
     ) { catalog, (today, now), currentWeek, selectedWeek, bundle ->
+        val campusConfigs = cachedCampusConfigsState.value
+        val selectedCampusId = bundle.meta.prefs.selectedCampusId.ifBlank { "main" }
+        val campuses = CampusInfo.STANDARD_CAMPUSES.map { c ->
+            if (c.id == "main") c.copy(isActivated = true)
+            else {
+                val conf = campusConfigs[c.id]
+                c.copy(isActivated = conf != null, firebaseConfig = conf)
+            }
+        }
         val currentWeekSlots = bundle.currentWeekSlots
         val selectedWeekSlots = bundle.selectedWeekSlots
         val mwp = bundle.meta
@@ -599,7 +643,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             syncStatusBanner = mwp.status.syncStatusBanner,
             loginLoading = mwp.status.loginLoading,
             loginError = mwp.status.loginError,
-            appUpdate = mwp.status.appUpdate
+            appUpdate = mwp.status.appUpdate,
+            selectedCampusId = selectedCampusId,
+            campuses = campuses
         )
     }.stateIn(
         scope = viewModelScope,

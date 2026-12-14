@@ -145,7 +145,8 @@ data class UserPreferencesState(
     val widgetMiddleTierMode: WidgetMiddleTierMode = WidgetMiddleTierMode.FORECAST_5D,
     val widgetShowQuote: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
-    val dismissedUpdateVersionCode: Int = 0
+    val dismissedUpdateVersionCode: Int = 0,
+    val selectedCampusId: String = "main"
 ) {
     val isLoggedIn: Boolean get() = !loggedInTeacherId.isNullOrBlank()
     val isCompactDensity: Boolean get() = appDensityMode == AppDensityMode.COMPACT
@@ -193,6 +194,7 @@ class AppPreferences(private val context: Context) {
         val WIDGET_SHOW_QUOTE = booleanPreferencesKey("widget_show_quote")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val DISMISSED_UPDATE_VERSION_CODE = intPreferencesKey("dismissed_update_version_code")
+        val SELECTED_CAMPUS_ID = stringPreferencesKey("selected_campus_id")
     }
 
     val preferencesFlow: Flow<UserPreferencesState> = context.dataStore.data.map { prefs ->
@@ -231,7 +233,8 @@ class AppPreferences(private val context: Context) {
             widgetMiddleTierMode = WidgetMiddleTierMode.fromKey(prefs[Keys.WIDGET_MIDDLE_TIER_MODE]),
             widgetShowQuote = prefs[Keys.WIDGET_SHOW_QUOTE] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
-            dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION_CODE] ?: 0
+            dismissedUpdateVersionCode = prefs[Keys.DISMISSED_UPDATE_VERSION_CODE] ?: 0,
+            selectedCampusId = prefs[Keys.SELECTED_CAMPUS_ID] ?: "main"
         )
     }
 
@@ -371,6 +374,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setDismissedUpdateVersionCode(versionCode: Int) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DISMISSED_UPDATE_VERSION_CODE] = versionCode
+        }
+    }
+
+    suspend fun setSelectedCampusId(campusId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SELECTED_CAMPUS_ID] = campusId.ifBlank { "main" }
         }
     }
 }

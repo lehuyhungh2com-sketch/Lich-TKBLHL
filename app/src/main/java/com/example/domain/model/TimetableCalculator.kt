@@ -259,8 +259,16 @@ object TimetableCalculator {
         val teachersById = teachers.associateBy { it.id }
         val classesById = classes.associateBy { it.id }
 
+        val isTwoSessions = schoolConfig.constraints.scheduleMode.equals("2-sessions", ignoreCase = true)
+        val maxMorning = schoolConfig.constraints.maxMorningPeriods.coerceIn(1, 5)
+        val maxAfternoon = schoolConfig.constraints.maxAfternoonPeriods.coerceIn(1, 5)
+
         val activeSlots = rawSlots.filter { slot ->
-            slot.week == weekNumber && (isLocked || slot.id !in deletedSlotKeys)
+            if (slot.week != weekNumber || (!isLocked && slot.id in deletedSlotKeys)) return@filter false
+            val isAf = slot.session == "afternoon"
+            if (!isAf && isTwoSessions && slot.period > maxMorning) return@filter false
+            if (isAf && isTwoSessions && slot.period > maxAfternoon) return@filter false
+            true
         }
 
         val resolved = activeSlots.mapNotNull { slot ->
@@ -935,6 +943,33 @@ object TimetableCalculator {
             event.month == solarDate.month &&
                 event.day == solarDate.day &&
                 (event.isRecurringYearly || event.year == solarDate.year)
+        }
+    }
+
+    data class TeacherCampusClash(
+        val day: String,
+        val period: Int,
+        val session: String,
+        val campusNames: List<String>
+    )
+
+    fun detectTeacherCampusClashes(
+        campusSchedules: Map<String, List<ResolvedPeriod>>
+    ): List<TeacherCampusClash> {
+        val slotMap = mutableMapOf<Triple<String, String, Int>, MutableSet<String>>()
+        for ((campusName, periods) in campusSchedules) {
+            for (p in periods) {
+                val key = Triple(p.day, p.session, p.period)
+                slotMap.getOrPut(key) { mutableSetOf() }.add(campusName)
+            }
+        }
+        return slotMap.filter { it.value.size > 1 }.map { (key, campuses) ->
+            TeacherCampusClash(
+                day = key.first,
+                session = key.second,
+                period = key.third,
+                campusNames = campuses.toList()
+            )
         }
     }
 }

@@ -11,12 +11,49 @@ data class TimeConfig(
     val transitionDuration: Int = 0
 )
 
+data class SchoolConstraintsConfig(
+    val scheduleMode: String = "1-session", // "1-session" | "2-sessions"
+    val maxMorningPeriods: Int = 5,
+    val maxAfternoonPeriods: Int = 3,
+    val maxTotalPeriodsPerDay: Int = 8
+)
+
 data class SchoolConfig(
     val name: String = "Trường THCS Lê Hữu Lập",
     val academicYear: String = "2026 - 2027",
     val startDate: String = "2026-09-07",
-    val timeConfig: TimeConfig = TimeConfig()
+    val timeConfig: TimeConfig = TimeConfig(),
+    val constraints: SchoolConstraintsConfig = SchoolConstraintsConfig()
 )
+
+data class CampusFirebaseConfig(
+    val apiKey: String,
+    val authDomain: String,
+    val projectId: String,
+    val storageBucket: String,
+    val messagingSenderId: String,
+    val appId: String,
+    val firestoreDatabaseId: String = "(default)"
+)
+
+data class CampusInfo(
+    val id: String,
+    val name: String,
+    val code: String,
+    val isActivated: Boolean = true,
+    val firebaseConfig: CampusFirebaseConfig? = null
+) {
+    companion object {
+        val STANDARD_CAMPUSES = listOf(
+            CampusInfo("main", "Trường chính", "TC", isActivated = true),
+            CampusInfo("campus-2", "Phân hiệu Hậu Lộc", "HL", isActivated = false),
+            CampusInfo("campus-3", "Phân hiệu Thuần Lộc", "TL", isActivated = false),
+            CampusInfo("campus-4", "Phân hiệu Lộc Tân", "LT", isActivated = false),
+            CampusInfo("campus-5", "Phân hiệu Lộc Sơn", "LS", isActivated = false),
+            CampusInfo("campus-6", "Phân hiệu Mỹ Lộc", "ML", isActivated = false)
+        )
+    }
+}
 
 data class Teacher(
     val id: String,

@@ -1,5 +1,11 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v3.9 (Build 11)
+- Nâng cấp ứng dụng Android hỗ trợ **toàn trường THCS Lê Hữu Lập (6 phân hiệu)**: Trường chính (TC), Phân hiệu Hậu Lộc (HL), Thuần Lộc (TL), Lộc Tân (LT), Lộc Sơn (LS), Mỹ Lộc (ML).
+- Tự động nhận diện cấu hình phân hiệu từ Cloud (`cai_dat_he_thong/campus_firebase_configs`) không cần build lại APK khi thêm phân hiệu.
+- Hỗ trợ chế độ học **2 buổi/ngày** (Sáng tối đa 4 tiết, Chiều tối đa 3 tiết) và tự động lọc bỏ các tiết thừa.
+- Tích hợp bộ chọn phân hiệu trực quan ngay trong mục Cài đặt và lưu nhớ lựa chọn trên máy.
+
 ## v3.8 (Build 10)
 - Nâng cấp Widget **"Lịch Nghệ Thuật 3D & TKB"** theo phong cách trong suốt tiệp hoàn toàn vào hình nền điện thoại:
   - Tầng trên: Nhiệt độ lớn kèm thẻ Cao/Thấp (`☀ 26°C` / `🌙 20°C`), biểu tượng Thời tiết 3D nổi khối, bộ đôi tờ lịch xé (Tháng/Ngày & Tuần dạy / Thứ / Tiết) và viên nang Âm lịch – Can Chi 2 tông màu.

@@ -142,6 +142,17 @@ class SchoolRepository(
     fun isFirebaseConfigured(): Boolean = firestore.isFirebaseConfigured()
     fun configuredProjectId(): String? = firestore.configuredProjectId()
 
+    suspend fun setActiveCampus(campusId: String) = withContext(Dispatchers.IO) {
+        firestore.setActiveCampus(campusId)
+        preferences.setSelectedCampusId(campusId)
+    }
+
+    suspend fun fetchCampusFirebaseConfigs(): Map<String, com.example.domain.model.CampusFirebaseConfig> = withContext(Dispatchers.IO) {
+        val configs = firestore.fetchCampusFirebaseConfigs()
+        firestore.setCachedCampusConfigs(configs)
+        configs
+    }
+
     /**
      * Strict teacher login verification:
      * - Full email comparison (case-insensitive, trimmed).
@@ -285,6 +296,10 @@ class SchoolRepository(
         }
 
         return@withContext try {
+            runCatching {
+                val campusConfigs = firestore.fetchCampusFirebaseConfigs()
+                firestore.setCachedCampusConfigs(campusConfigs)
+            }
             val remoteMeta: SyncMetadata = firestore.fetchSyncMetadata()
             val localMeta: SyncMetadataEntity? = dao.getSyncMetadata()
             val updatedSections = mutableListOf<String>()

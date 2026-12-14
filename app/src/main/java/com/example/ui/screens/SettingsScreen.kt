@@ -93,6 +93,7 @@ import com.example.data.local.WidgetRightCardMode
 import com.example.data.local.WidgetTextTheme
 import com.example.domain.lunar.VnTime
 import com.example.domain.model.TimetableCalculator
+import com.example.domain.model.CampusInfo
 import com.example.notification.AlarmScheduler
 import com.example.ui.MainUiState
 import com.example.ui.components.LiveScenicWidgetPreviewCard
@@ -131,6 +132,8 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onCheckAppUpdate: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
+    onSwitchCampus: (String) -> Unit = {},
+    onNotify: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -345,6 +348,94 @@ fun SettingsScreen(
                                         .weight(1f)
                                         .testTag("settings_logout_button")
                                 ) { logoutContent() }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1C. CAMPUS SELECTION CARD
+            item {
+                SettingsSectionCard(
+                    icon = Icons.Rounded.LocationOn,
+                    title = "Phân hiệu trường"
+                ) {
+                    Text(
+                        text = "Chọn phân hiệu để xem TKB toàn trường THCS Lê Hữu Lập (6 phân hiệu):",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        uiState.campuses.forEach { campus ->
+                            val isSelected = campus.id == uiState.selectedCampusId
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                },
+                                border = if (isSelected) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (campus.isActivated || campus.id == "main") {
+                                            onSwitchCampus(campus.id)
+                                        } else {
+                                            onNotify("Phân hiệu \"${campus.name}\" chưa kích hoạt dữ liệu trên Cloud.")
+                                        }
+                                    }
+                                    .testTag("campus_item_${campus.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+                                            ) {
+                                                Text(
+                                                    text = campus.code,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = campus.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = if (campus.isActivated || campus.id == "main") "Đã sẵn sàng đồng bộ dữ liệu" else "Chưa kích hoạt dữ liệu",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (campus.isActivated || campus.id == "main") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

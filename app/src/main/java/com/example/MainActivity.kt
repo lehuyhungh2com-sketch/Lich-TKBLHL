@@ -335,7 +335,9 @@ private fun LhlTimetableRoot(
                             onRefreshWidgetsNow = viewModel::refreshAllWidgetsNow,
                             onLogout = viewModel::logout,
                             onCheckAppUpdate = { viewModel.checkForAppUpdate(manual = true) },
-                            onOpenUpdateDialog = viewModel::openUpdateDialog
+                            onOpenUpdateDialog = viewModel::openUpdateDialog,
+                            onSwitchCampus = viewModel::switchCampus,
+                            onNotify = viewModel::showBannerMessage
                         )
                     }
                 }

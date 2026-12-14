@@ -2,8 +2,10 @@ package com.example.data.remote
 
 import android.content.Context
 import com.example.domain.model.Assignment
+import com.example.domain.model.CampusFirebaseConfig
 import com.example.domain.model.SchoolClass
 import com.example.domain.model.SchoolConfig
+import com.example.domain.model.SchoolConstraintsConfig
 import com.example.domain.model.Subject
 import com.example.domain.model.SyncMetadata
 import com.example.domain.model.Teacher
@@ -11,12 +13,13 @@ import com.example.domain.model.TimeConfig
 import com.example.domain.model.TimetableSlot
 import com.example.domain.model.WeekInfo
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
 
 /**
- * STRICTLY READ-ONLY Firestore client for project `tkbthcslhl-2026` (database `(default)`).
+ * STRICTLY READ-ONLY Firestore client supporting multi-campus dynamic Firebase initialization.
  * SAFETY INVARIANT: This class ONLY calls `.get()`. It NEVER calls `.set()`, `.update()`,
  * `.delete()`, or `.add()` on any Firestore document or collection.
  */
@@ -28,32 +31,131 @@ class FirestoreReadOnlyClient(private val context: Context) {
         const val DEFAULT_TEACHER_PASSWORD = "Lhl@2026"
     }
 
+    private var activeCampusId: String = "main"
+    private val campusConfigsMap = mutableMapOf<String, CampusFirebaseConfig>()
+
+    fun setActiveCampus(campusId: String) {
+        activeCampusId = campusId.ifBlank { "main" }
+    }
+
+    fun setCachedCampusConfigs(configs: Map<String, CampusFirebaseConfig>) {
+        campusConfigsMap.clear()
+        campusConfigsMap.putAll(configs)
+    }
+
     fun isFirebaseConfigured(): Boolean {
         return getFirestoreOrNull() != null
     }
 
     fun configuredProjectId(): String? {
         return runCatching {
-            val apps = FirebaseApp.getApps(context)
-            val app = apps.firstOrNull() ?: FirebaseApp.initializeApp(context)
-            app?.options?.projectId
+            val db = getFirestoreOrNull() ?: return null
+            db.app.options.projectId
         }.getOrNull()
     }
 
     private fun getFirestoreOrNull(): FirebaseFirestore? {
         return runCatching {
-            val app = FirebaseApp.getApps(context).firstOrNull()
-                ?: FirebaseApp.initializeApp(context)
-                ?: return null
-            FirebaseFirestore.getInstance(app)
+            if (activeCampusId == "main" || activeCampusId.isBlank()) {
+                val app = FirebaseApp.getApps(context).firstOrNull()
+                    ?: FirebaseApp.initializeApp(context)
+                    ?: return null
+                FirebaseFirestore.getInstance(app)
+            } else {
+                val config = campusConfigsMap[activeCampusId] ?: return null
+                val appName = "campus_${activeCampusId.replace(Regex("[^a-zA-Z0-9_]"), "_")}"
+                val existingApp = FirebaseApp.getApps(context).firstOrNull { it.name == appName }
+                val app = if (existingApp != null) {
+                    existingApp
+                } else {
+                    val options = FirebaseOptions.Builder()
+                        .setApiKey(config.apiKey)
+                        .setApplicationId(config.appId)
+                        .setProjectId(config.projectId)
+                        .setStorageBucket(config.storageBucket)
+                        .build()
+                    FirebaseApp.initializeApp(context, options, appName)
+                }
+                val dbId = config.firestoreDatabaseId.ifBlank { "(default)" }
+                if (dbId != "(default)") {
+                    FirebaseFirestore.getInstance(app, dbId)
+                } else {
+                    FirebaseFirestore.getInstance(app)
+                }
+            }
         }.getOrNull()
     }
 
     private fun requireFirestore(): FirebaseFirestore {
         return getFirestoreOrNull()
             ?: throw IllegalStateException(
-                "Chưa cấu hình file google-services.json của dự án $EXPECTED_PROJECT_ID."
+                "Phân hiệu $activeCampusId chưa được cấu hình hoặc chưa kích hoạt dữ liệu trên Cloud."
             )
+    }
+
+    suspend fun fetchCampusFirebaseConfigs(): Map<String, CampusFirebaseConfig> {
+        return runCatching {
+            val mainApp = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context) ?: return emptyMap()
+            val mainDb = FirebaseFirestore.getInstance(mainApp)
+            val doc = mainDb.collection("cai_dat_he_thong")
+                .document("campus_firebase_configs")
+                .get()
+                .await()
+
+            if (!doc.exists()) return emptyMap()
+            val result = mutableMapOf<String, CampusFirebaseConfig>()
+            for ((key, value) in doc.data.orEmpty()) {
+                val map = value as? Map<*, *> ?: continue
+                val apiKey = map["apiKey"] as? String ?: continue
+                val projectId = map["projectId"] as? String ?: continue
+                val appId = map["appId"] as? String ?: continue
+                val authDomain = map["authDomain"] as? String ?: ""
+                val storageBucket = map["storageBucket"] as? String ?: ""
+                val messagingSenderId = map["messagingSenderId"] as? String ?: ""
+                val dbId = map["firestoreDatabaseId"] as? String ?: "(default)"
+
+                if (apiKey.isNotBlank() && projectId.isNotBlank()) {
+                    result[key] = CampusFirebaseConfig(
+                        apiKey = apiKey,
+                        authDomain = authDomain,
+                        projectId = projectId,
+                        storageBucket = storageBucket,
+                        messagingSenderId = messagingSenderId,
+                        appId = appId,
+                        firestoreDatabaseId = dbId
+                    )
+                }
+            }
+            result
+        }.getOrElse { emptyMap() }
+    }
+
+    suspend fun fetchConstraintsConfig(): SchoolConstraintsConfig {
+        val doc = runCatching {
+            requireFirestore()
+                .collection("cai_dat_he_thong")
+                .document("constraints_config")
+                .get()
+                .await()
+        }.getOrNull()
+
+        if (doc == null || !doc.exists()) return SchoolConstraintsConfig()
+
+        val scheduleMode = doc.getString("scheduleMode")?.takeIf { it.isNotBlank() } ?: "1-session"
+        val maxMorning = (doc.get("maxMorningPeriodsPerSession") as? Number)?.toInt()
+            ?: (doc.get("maxMorningPeriods") as? Number)?.toInt()
+            ?: if (scheduleMode == "2-sessions") 4 else 5
+        val maxAfternoon = (doc.get("maxAfternoonPeriodsPerSession") as? Number)?.toInt()
+            ?: (doc.get("maxAfternoonPeriods") as? Number)?.toInt()
+            ?: 3
+        val maxTotal = (doc.get("maxTotalPeriodsPerDay") as? Number)?.toInt() ?: 8
+
+        return SchoolConstraintsConfig(
+            scheduleMode = scheduleMode,
+            maxMorningPeriods = maxMorning,
+            maxAfternoonPeriods = maxAfternoon,
+            maxTotalPeriodsPerDay = maxTotal
+        )
     }
 
     /** Single-read check against `cai_dat_he_thong/sync_metadata` */
@@ -97,7 +199,9 @@ class FirestoreReadOnlyClient(private val context: Context) {
             .get()
             .await()
 
-        if (!doc.exists()) return SchoolConfig()
+        val constraints = fetchConstraintsConfig()
+
+        if (!doc.exists()) return SchoolConfig(constraints = constraints)
 
         val name = doc.getString("name")?.takeIf { it.isNotBlank() } ?: "Trường THCS Lê Hữu Lập"
         val academicYear = doc.getString("academicYear")?.takeIf { it.isNotBlank() } ?: "2026 - 2027"
@@ -114,11 +218,19 @@ class FirestoreReadOnlyClient(private val context: Context) {
             transitionDuration = (tcMap?.get("transitionDuration") as? Number)?.toInt() ?: 0
         )
 
+        val schoolScheduleMode = doc.getString("scheduleMode")?.takeIf { it.isNotBlank() }
+        val finalConstraints = if (schoolScheduleMode != null) {
+            constraints.copy(scheduleMode = schoolScheduleMode)
+        } else {
+            constraints
+        }
+
         return SchoolConfig(
             name = name,
             academicYear = academicYear,
             startDate = startDate,
-            timeConfig = timeConfig
+            timeConfig = timeConfig,
+            constraints = finalConstraints
         )
     }
 
@@ -241,7 +353,7 @@ class FirestoreReadOnlyClient(private val context: Context) {
             note = doc.getString("note")?.takeIf { it.isNotBlank() },
             customLabel = doc.getString("customLabel")?.takeIf { it.isNotBlank() },
             session = normalizedSession,
-            actualPeriod = rawActual?.takeIf { it in 1..5 }
+            actualPeriod = rawActual?.takeIf { it in 1..8 }
         )
     }
 
