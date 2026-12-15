@@ -179,27 +179,40 @@ class SchoolRepository(
 
         return@withContext try {
             val savedCampus = firestore.getActiveCampusId()
-            firestore.setActiveCampus("main")
-            val remoteTeachers = runCatching { firestore.fetchTeachers() }.getOrElse { emptyList() }
-            firestore.setActiveCampus(savedCampus)
+            val allCampusIds = listOf("main", "campus-2", "campus-3", "campus-4", "campus-5", "campus-6")
+            var matchedTeacher: Teacher? = null
+            var foundCampusId = "main"
+            val allFetchedTeachers = mutableListOf<Teacher>()
 
-            val teachersList = if (remoteTeachers.isNotEmpty()) {
-                remoteTeachers
-            } else {
-                dao.getTeachers().map { it.toDomain() }
+            for (cId in allCampusIds) {
+                firestore.setActiveCampus(cId)
+                val teachers = runCatching { firestore.fetchTeachers() }.getOrElse { emptyList() }
+                allFetchedTeachers.addAll(teachers)
+                val found = teachers.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+                if (found != null) {
+                    matchedTeacher = found
+                    foundCampusId = cId
+                    break
+                }
             }
-            val mergedTeachers = ensureBuiltInAdmins(teachersList)
 
-            val matchedTeacher = mergedTeachers.firstOrNull {
-                it.email.trim().equals(emailTrimmed, ignoreCase = true)
-            } ?: return@withContext LoginResult.Error(
-                "Email \"$emailTrimmed\" không tồn tại trong danh sách giáo viên Trường THCS Lê Hữu Lập."
-            )
+            val mergedTeachers = ensureBuiltInAdmins(allFetchedTeachers.ifEmpty { dao.getTeachers().map { it.toDomain() } })
+            if (matchedTeacher == null) {
+                matchedTeacher = mergedTeachers.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+            }
 
+            if (matchedTeacher == null) {
+                firestore.setActiveCampus(savedCampus)
+                return@withContext LoginResult.Error(
+                    "Email \"$emailTrimmed\" không tồn tại trong danh sách giáo viên Trường THCS Lê Hữu Lập."
+                )
+            }
+
+            firestore.setActiveCampus(foundCampusId)
             val adminDocPassword = if (matchedTeacher.isAdminOrBgh) {
-                firestore.fetchAdminPassword()
+                runCatching { firestore.fetchAdminPassword() }.getOrNull() ?: FirestoreReadOnlyClient.DEFAULT_ADMIN_PASSWORD
             } else {
-                FirestoreReadOnlyClient.DEFAULT_ADMIN_PASSWORD
+                FirestoreReadOnlyClient.DEFAULT_TEACHER_PASSWORD
             }
 
             val isValidPassword = verifyPassword(
@@ -209,13 +222,16 @@ class SchoolRepository(
             )
 
             if (!isValidPassword) {
+                firestore.setActiveCampus(savedCampus)
                 return@withContext LoginResult.Error(
                     "Mật khẩu không chính xác. Lưu ý mật khẩu phân biệt chữ hoa và chữ thường."
                 )
             }
 
-            // Cache teachers immediately & persist session
+            // Cache teachers immediately & persist session and campus
+            firestore.setActiveCampus(foundCampusId)
             dao.replaceTeachers(mergedTeachers.map { it.toEntity() })
+            preferences.setSelectedCampusId(foundCampusId)
             preferences.saveLoginSession(matchedTeacher.id, matchedTeacher.email.trim())
 
             // Run initial incremental sync for current week
