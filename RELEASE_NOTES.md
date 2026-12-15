@@ -1,5 +1,10 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.2 (Build 44)
+- Nâng cấp hệ thống đăng nhập thông minh: Tự động quét và tìm kiếm tài khoản giáo viên trên toàn bộ tất cả 6 phân hiệu, khắc phục triệt để lỗi không tìm thấy tài khoản.
+- Tự động kích hoạt cấu hình dự phòng cho 6 phân hiệu, không còn trạng thái "chưa kích hoạt dữ liệu".
+- Tối ưu hóa hiệu suất đồng bộ và đăng nhập ngoại tuyến.
+
 ## v4.1 (Build 43)
 - Hoàn thiện hệ thống TKB đa phân hiệu (6 phân hiệu THCS Lê Hữu Lập), cảnh báo xung đột lịch dạy liên trường.
 - Tối ưu giao diện Cài đặt (lược bỏ các chú thích widget thừa).
