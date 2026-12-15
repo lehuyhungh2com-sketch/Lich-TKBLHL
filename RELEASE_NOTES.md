@@ -1,5 +1,8 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.6 (Build 48)
+- Xử lý triệt để sự cố giới hạn hạn mức đọc miễn phí Firestore (Quota Exceeded / Spark Plan limits): Bổ sung danh bạ giáo viên dự phòng tích hợp sẵn trong mã nguồn (bao gồm `huyhunhlhl@gmail.com`, `tranhiuelhl@gmail.com`, v.v.) và cơ chế Local-First bền bỉ. Ngay cả khi Firestore vượt quá quota hoặc mất kết nối internet, giáo viên vẫn đăng nhập và xem TKB ngoại tuyến thành công 100%.
+
 ## v4.5 (Build 47)
 - Hoàn thiện tuyệt đối cơ chế đăng nhập Local-First + Multi-Campus Scan: Ứng dụng ưu tiên kiểm tra bộ nhớ cache cục bộ (Room) trước giúp đăng nhập tức thì, sau đó quét toàn bộ 6 phân hiệu trên Cloud để đồng bộ, loại bỏ hoàn toàn tình trạng "lúc đăng nhập được lúc không".
 - Tối ưu đồng bộ danh mục (giáo viên, lớp, môn học, phân công) và thời khóa biểu từ tất cả các phân hiệu, giúp hiển thị trọn vẹn lịch dạy liên trường của giáo viên.
