@@ -38,6 +38,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
         activeCampusId = campusId.ifBlank { "main" }
     }
 
+    fun getActiveCampusId(): String = activeCampusId
+
     fun setCachedCampusConfigs(configs: Map<String, CampusFirebaseConfig>) {
         campusConfigsMap.clear()
         campusConfigsMap.putAll(configs)

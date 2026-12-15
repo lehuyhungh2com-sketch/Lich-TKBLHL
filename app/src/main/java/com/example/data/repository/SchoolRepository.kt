@@ -178,7 +178,11 @@ class SchoolRepository(
         }
 
         return@withContext try {
-            val remoteTeachers = firestore.fetchTeachers()
+            val savedCampus = firestore.getActiveCampusId()
+            firestore.setActiveCampus("main")
+            val remoteTeachers = runCatching { firestore.fetchTeachers() }.getOrElse { emptyList() }
+            firestore.setActiveCampus(savedCampus)
+
             val mergedTeachers = ensureBuiltInAdmins(remoteTeachers)
 
             val matchedTeacher = mergedTeachers.firstOrNull {
