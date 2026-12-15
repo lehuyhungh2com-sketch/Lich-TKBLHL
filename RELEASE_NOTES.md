@@ -1,5 +1,8 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.4 (Build 46)
+- Cập nhật phiên bản cơ sở dữ liệu Room (v5) và bổ sung migration tự động cho trường `campusId` trong bảng `timetable_slots`, khắc phục triệt để lỗi xung đột cấu trúc dữ liệu khi mở ứng dụng.
+
 ## v4.3 (Build 45)
 - Nâng cấp đồng bộ đa phân hiệu toàn diện: Khi đồng bộ (`syncIncremental`), ứng dụng tự động gom nhóm và nạp TKB từ **tất cả 6 phân hiệu** vào bộ nhớ máy, giúp giáo viên dạy liên trường (ví dụ vừa dạy Trường chính vừa dạy Phân hiệu Mỹ Lộc) hiển thị đầy đủ trọn vẹn tất cả các tiết dạy trên mọi phân hiệu cùng một lúc.
 - Khắc phục triệt để lỗi khi chuyển đổi qua lại giữa các phân hiệu và Trường chính.
