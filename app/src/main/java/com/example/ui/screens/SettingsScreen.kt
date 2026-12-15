@@ -1288,48 +1288,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-
-                    Text(
-                        text = "5 mẫu Widget có sẵn khi nhấn giữ màn hình chính:",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val widgetCatalog = listOf(
-                        "1. Lịch Nghệ Thuật 3D & TKB" to "3 tầng trong suốt tiệp hình nền: Thời tiết 3D, Lịch xé + Can Chi, Dự báo 5N/Tuần 7N & TKB",
-                        "2. Thời tiết 4 ngày & TKB" to "Dự báo 4 ngày kèm bảng TKB 2 cột Sáng/Chiều trực quan",
-                        "3. Lịch, Thời tiết & TKB" to "Đồng hồ số lớn, thanh lịch 7 ngày Âm-Dương & TKB hôm nay",
-                        "4. TKB Hôm nay (Gọn)" to "Tập trung 100% vào danh sách tiết dạy Sáng & Chiều và đếm ngược",
-                        "5. Lịch Âm & Thời tiết" to "Đồng hồ, Lịch Âm-Dương 7 ngày và Dự báo thời tiết"
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        widgetCatalog.forEach { (name, desc) ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    Text(
-                                        text = name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = desc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+                
                 }
             }
 
