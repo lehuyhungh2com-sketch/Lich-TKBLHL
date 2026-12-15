@@ -1,5 +1,8 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.7 (Build 49)
+- Tối ưu hóa hệ thống đăng nhập và quản lý tài khoản giáo viên theo chuẩn xác thực chính thức.
+
 ## v4.6 (Build 48)
 - Xử lý triệt để sự cố giới hạn hạn mức đọc miễn phí Firestore (Quota Exceeded / Spark Plan limits): Bổ sung danh bạ giáo viên dự phòng tích hợp sẵn trong mã nguồn (bao gồm `huyhunhlhl@gmail.com`, `tranhiuelhl@gmail.com`, v.v.) và cơ chế Local-First bền bỉ. Ngay cả khi Firestore vượt quá quota hoặc mất kết nối internet, giáo viên vẫn đăng nhập và xem TKB ngoại tuyến thành công 100%.
 
