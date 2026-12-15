@@ -128,7 +128,8 @@ data class TimetableSlot(
     val note: String? = null,
     val customLabel: String? = null,
     val session: String = "morning", // "morning" | "afternoon"
-    val actualPeriod: Int? = null
+    val actualPeriod: Int? = null,
+    val campusId: String = "main"
 ) {
     val isAfternoon: Boolean get() = session == "afternoon"
 }

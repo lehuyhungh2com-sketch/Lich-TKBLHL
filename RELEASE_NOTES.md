@@ -1,5 +1,9 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.3 (Build 45)
+- Nâng cấp đồng bộ đa phân hiệu toàn diện: Khi đồng bộ (`syncIncremental`), ứng dụng tự động gom nhóm và nạp TKB từ **tất cả 6 phân hiệu** vào bộ nhớ máy, giúp giáo viên dạy liên trường (ví dụ vừa dạy Trường chính vừa dạy Phân hiệu Mỹ Lộc) hiển thị đầy đủ trọn vẹn tất cả các tiết dạy trên mọi phân hiệu cùng một lúc.
+- Khắc phục triệt để lỗi khi chuyển đổi qua lại giữa các phân hiệu và Trường chính.
+
 ## v4.2 (Build 44)
 - Nâng cấp hệ thống đăng nhập thông minh: Tự động quét và tìm kiếm tài khoản giáo viên trên toàn bộ tất cả 6 phân hiệu, khắc phục triệt để lỗi không tìm thấy tài khoản.
 - Tự động kích hoạt cấu hình dự phòng cho 6 phân hiệu, không còn trạng thái "chưa kích hoạt dữ liệu".

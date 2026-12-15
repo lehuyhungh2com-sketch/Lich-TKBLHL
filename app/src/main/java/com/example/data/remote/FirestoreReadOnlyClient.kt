@@ -396,7 +396,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
             note = doc.getString("note")?.takeIf { it.isNotBlank() },
             customLabel = doc.getString("customLabel")?.takeIf { it.isNotBlank() },
             session = normalizedSession,
-            actualPeriod = rawActual?.takeIf { it in 1..8 }
+            actualPeriod = rawActual?.takeIf { it in 1..8 },
+            campusId = doc.getString("campusId")?.takeIf { it.isNotBlank() } ?: activeCampusId
         )
     }
 

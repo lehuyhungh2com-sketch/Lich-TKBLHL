@@ -392,8 +392,21 @@ class SchoolRepository(
             }
 
             if (weeksToFetch.isNotEmpty()) {
-                val fetchedSlots = firestore.fetchTimetablesForWeeks(weeksToFetch)
-                val fetchedByWeek = fetchedSlots.groupBy { it.week }
+                val allCampusIds = listOf("main", "campus-2", "campus-3", "campus-4", "campus-5", "campus-6")
+                val allFetchedSlots = mutableListOf<TimetableSlot>()
+                val savedActiveCampus = firestore.getActiveCampusId()
+
+                for (cId in allCampusIds) {
+                    runCatching {
+                        firestore.setActiveCampus(cId)
+                        val slots = firestore.fetchTimetablesForWeeks(weeksToFetch)
+                        val tagged = slots.map { s -> if (s.campusId.isBlank()) s.copy(campusId = cId) else s }
+                        allFetchedSlots.addAll(tagged)
+                    }
+                }
+                firestore.setActiveCampus(savedActiveCampus)
+
+                val fetchedByWeek = allFetchedSlots.groupBy { it.week }
                 val nowMillis = System.currentTimeMillis()
 
                 for (wk in weeksToFetch) {
@@ -417,7 +430,7 @@ class SchoolRepository(
                         )
                     )
                 }
-                updatedSections.add("TKB Tháng ${cycle.month} (Tuần ${weeksToFetch.joinToString(", ")})")
+                updatedSections.add("TKB Đa Phân Hiệu (Tuần ${weeksToFetch.joinToString(", ")})")
             }
 
             dao.upsertSyncMetadata(

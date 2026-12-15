@@ -242,7 +242,8 @@ data class TimetableSlotEntity(
     val note: String?,
     val customLabel: String?,
     val session: String,
-    val actualPeriod: Int? = null
+    val actualPeriod: Int? = null,
+    val campusId: String = "main"
 ) {
     fun toDomain() = TimetableSlot(
         id = id,
@@ -256,7 +257,8 @@ data class TimetableSlotEntity(
         note = note,
         customLabel = customLabel,
         session = session,
-        actualPeriod = actualPeriod
+        actualPeriod = actualPeriod,
+        campusId = campusId
     )
 }
 
@@ -272,7 +274,8 @@ fun TimetableSlot.toEntity() = TimetableSlotEntity(
     note = note,
     customLabel = customLabel,
     session = session,
-    actualPeriod = actualPeriod
+    actualPeriod = actualPeriod,
+    campusId = campusId
 )
 
 @Entity(tableName = "weeks_info")
