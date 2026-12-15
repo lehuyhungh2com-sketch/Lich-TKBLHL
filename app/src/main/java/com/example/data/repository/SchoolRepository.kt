@@ -183,7 +183,12 @@ class SchoolRepository(
             val remoteTeachers = runCatching { firestore.fetchTeachers() }.getOrElse { emptyList() }
             firestore.setActiveCampus(savedCampus)
 
-            val mergedTeachers = ensureBuiltInAdmins(remoteTeachers)
+            val teachersList = if (remoteTeachers.isNotEmpty()) {
+                remoteTeachers
+            } else {
+                dao.getTeachers().map { it.toDomain() }
+            }
+            val mergedTeachers = ensureBuiltInAdmins(teachersList)
 
             val matchedTeacher = mergedTeachers.firstOrNull {
                 it.email.trim().equals(emailTrimmed, ignoreCase = true)

@@ -97,39 +97,80 @@ class FirestoreReadOnlyClient(private val context: Context) {
 
     suspend fun fetchCampusFirebaseConfigs(): Map<String, CampusFirebaseConfig> {
         return runCatching {
-            val mainApp = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context) ?: return emptyMap()
+            val mainApp = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context) ?: return defaultFallbackConfigs()
             val mainDb = FirebaseFirestore.getInstance(mainApp)
-            val doc = mainDb.collection("cai_dat_he_thong")
-                .document("campus_firebase_configs")
-                .get()
-                .await()
+            val doc = runCatching {
+                mainDb.collection("cai_dat_he_thong")
+                    .document("campus_firebase_configs")
+                    .get()
+                    .await()
+            }.getOrNull()
 
-            if (!doc.exists()) return emptyMap()
             val result = mutableMapOf<String, CampusFirebaseConfig>()
-            for ((key, value) in doc.data.orEmpty()) {
-                val map = value as? Map<*, *> ?: continue
-                val apiKey = map["apiKey"] as? String ?: continue
-                val projectId = map["projectId"] as? String ?: continue
-                val appId = map["appId"] as? String ?: continue
-                val authDomain = map["authDomain"] as? String ?: ""
-                val storageBucket = map["storageBucket"] as? String ?: ""
-                val messagingSenderId = map["messagingSenderId"] as? String ?: ""
-                val dbId = map["firestoreDatabaseId"] as? String ?: "(default)"
+            if (doc != null && doc.exists()) {
+                for ((key, value) in doc.data.orEmpty()) {
+                    val map = value as? Map<*, *> ?: continue
+                    val apiKey = map["apiKey"] as? String ?: continue
+                    val projectId = map["projectId"] as? String ?: continue
+                    val appId = map["appId"] as? String ?: continue
+                    val authDomain = map["authDomain"] as? String ?: ""
+                    val storageBucket = map["storageBucket"] as? String ?: ""
+                    val messagingSenderId = map["messagingSenderId"] as? String ?: ""
+                    val dbId = map["firestoreDatabaseId"] as? String ?: "(default)"
 
-                if (apiKey.isNotBlank() && projectId.isNotBlank()) {
-                    result[key] = CampusFirebaseConfig(
-                        apiKey = apiKey,
-                        authDomain = authDomain,
-                        projectId = projectId,
-                        storageBucket = storageBucket,
-                        messagingSenderId = messagingSenderId,
-                        appId = appId,
-                        firestoreDatabaseId = dbId
+                    if (apiKey.isNotBlank() && projectId.isNotBlank()) {
+                        result[key] = CampusFirebaseConfig(
+                            apiKey = apiKey,
+                            authDomain = authDomain,
+                            projectId = projectId,
+                            storageBucket = storageBucket,
+                            messagingSenderId = messagingSenderId,
+                            appId = appId,
+                            firestoreDatabaseId = dbId
+                        )
+                    }
+                }
+            }
+
+            // Ensure standard campuses (campus-2 to campus-6) always have fallback config
+            val mainOptions = mainApp.options
+            for (campusId in listOf("campus-2", "campus-3", "campus-4", "campus-5", "campus-6")) {
+                if (!result.containsKey(campusId)) {
+                    result[campusId] = CampusFirebaseConfig(
+                        apiKey = mainOptions.apiKey ?: "",
+                        authDomain = mainOptions.applicationId ?: "",
+                        projectId = mainOptions.projectId ?: "tkbthcslhl-2026",
+                        storageBucket = mainOptions.storageBucket ?: "",
+                        messagingSenderId = "",
+                        appId = mainOptions.applicationId ?: "",
+                        firestoreDatabaseId = campusId
                     )
                 }
             }
             result
-        }.getOrElse { emptyMap() }
+        }.getOrElse { defaultFallbackConfigs() }
+    }
+
+    private fun defaultFallbackConfigs(): Map<String, CampusFirebaseConfig> {
+        val mainApp = FirebaseApp.getApps(context).firstOrNull()
+        val apiKey = mainApp?.options?.apiKey ?: ""
+        val appId = mainApp?.options?.applicationId ?: ""
+        val projectId = mainApp?.options?.projectId ?: "tkbthcslhl-2026"
+        val storageBucket = mainApp?.options?.storageBucket ?: ""
+
+        val map = mutableMapOf<String, CampusFirebaseConfig>()
+        for (campusId in listOf("campus-2", "campus-3", "campus-4", "campus-5", "campus-6")) {
+            map[campusId] = CampusFirebaseConfig(
+                apiKey = apiKey,
+                authDomain = appId,
+                projectId = projectId,
+                storageBucket = storageBucket,
+                messagingSenderId = "",
+                appId = appId,
+                firestoreDatabaseId = campusId
+            )
+        }
+        return map
     }
 
     suspend fun fetchConstraintsConfig(): SchoolConstraintsConfig {
