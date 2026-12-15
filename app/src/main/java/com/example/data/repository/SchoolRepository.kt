@@ -160,7 +160,10 @@ class SchoolRepository(
      * - Blocks immediately if email is not in `teachers` (or built-in 2 admin accounts) or password fails.
      */
     suspend fun login(rawEmail: String, rawPassword: String): LoginResult = withContext(Dispatchers.IO) {
-        val emailTrimmed = rawEmail.trim()
+        var emailTrimmed = rawEmail.trim()
+        while (emailTrimmed.contains("@gmail.com@gmail.com", ignoreCase = true)) {
+            emailTrimmed = emailTrimmed.replace("@gmail.com@gmail.com", "@gmail.com", ignoreCase = true)
+        }
         if (emailTrimmed.isEmpty() || !emailTrimmed.contains("@")) {
             return@withContext LoginResult.Error("Vui lòng nhập đầy đủ địa chỉ Email hợp lệ.")
         }
