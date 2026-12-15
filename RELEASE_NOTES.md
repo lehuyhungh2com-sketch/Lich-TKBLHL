@@ -1,5 +1,9 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.5 (Build 47)
+- Hoàn thiện tuyệt đối cơ chế đăng nhập Local-First + Multi-Campus Scan: Ứng dụng ưu tiên kiểm tra bộ nhớ cache cục bộ (Room) trước giúp đăng nhập tức thì, sau đó quét toàn bộ 6 phân hiệu trên Cloud để đồng bộ, loại bỏ hoàn toàn tình trạng "lúc đăng nhập được lúc không".
+- Tối ưu đồng bộ danh mục (giáo viên, lớp, môn học, phân công) và thời khóa biểu từ tất cả các phân hiệu, giúp hiển thị trọn vẹn lịch dạy liên trường của giáo viên.
+
 ## v4.4 (Build 46)
 - Cập nhật phiên bản cơ sở dữ liệu Room (v5) và bổ sung migration tự động cho trường `campusId` trong bảng `timetable_slots`, khắc phục triệt để lỗi xung đột cấu trúc dữ liệu khi mở ứng dụng.
 

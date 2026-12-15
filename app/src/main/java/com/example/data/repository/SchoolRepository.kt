@@ -171,78 +171,76 @@ class SchoolRepository(
             return@withContext LoginResult.Error("Vui lòng nhập mật khẩu.")
         }
 
-        if (!firestore.isFirebaseConfigured()) {
-            return@withContext LoginResult.Error(
-                "Chưa có file google-services.json của dự án tkbthcslhl-2026. Vui lòng thêm file cấu hình vào thư mục app/ và biên dịch lại."
-            )
-        }
+        // 1. Check local Room cache first for instant, robust offline/online login
+        val localTeachers = dao.getTeachers().map { it.toDomain() }
+        val builtInWithLocal = ensureBuiltInAdmins(localTeachers)
+        var matchedTeacher: Teacher? = builtInWithLocal.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+        var foundCampusId = firestore.getActiveCampusId().ifBlank { "main" }
 
-        return@withContext try {
+        // 2. If online and configured, scan all campus databases to verify/refresh
+        if (firestore.isFirebaseConfigured()) {
             val savedCampus = firestore.getActiveCampusId()
             val allCampusIds = listOf("main", "campus-2", "campus-3", "campus-4", "campus-5", "campus-6")
-            var matchedTeacher: Teacher? = null
-            var foundCampusId = "main"
             val allFetchedTeachers = mutableListOf<Teacher>()
 
             for (cId in allCampusIds) {
-                firestore.setActiveCampus(cId)
-                val teachers = runCatching { firestore.fetchTeachers() }.getOrElse { emptyList() }
-                allFetchedTeachers.addAll(teachers)
-                val found = teachers.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
-                if (found != null) {
-                    matchedTeacher = found
-                    foundCampusId = cId
-                    break
+                runCatching {
+                    firestore.setActiveCampus(cId)
+                    val teachers = firestore.fetchTeachers()
+                    allFetchedTeachers.addAll(teachers)
+                    val found = teachers.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+                    if (found != null) {
+                        matchedTeacher = found
+                        foundCampusId = cId
+                    }
                 }
             }
+            firestore.setActiveCampus(savedCampus)
 
-            val mergedTeachers = ensureBuiltInAdmins(allFetchedTeachers.ifEmpty { dao.getTeachers().map { it.toDomain() } })
-            if (matchedTeacher == null) {
-                matchedTeacher = mergedTeachers.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+            if (allFetchedTeachers.isNotEmpty()) {
+                val merged = ensureBuiltInAdmins(allFetchedTeachers)
+                dao.replaceTeachers(merged.map { it.toEntity() })
+                val refound = merged.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+                if (refound != null) {
+                    matchedTeacher = refound
+                }
             }
+        }
 
-            if (matchedTeacher == null) {
-                firestore.setActiveCampus(savedCampus)
-                return@withContext LoginResult.Error(
-                    "Email \"$emailTrimmed\" không tồn tại trong danh sách giáo viên Trường THCS Lê Hữu Lập."
-                )
-            }
-
-            firestore.setActiveCampus(foundCampusId)
-            val adminDocPassword = if (matchedTeacher.isAdminOrBgh) {
-                runCatching { firestore.fetchAdminPassword() }.getOrNull() ?: FirestoreReadOnlyClient.DEFAULT_ADMIN_PASSWORD
-            } else {
-                FirestoreReadOnlyClient.DEFAULT_TEACHER_PASSWORD
-            }
-
-            val isValidPassword = verifyPassword(
-                teacher = matchedTeacher,
-                inputPassword = rawPassword,
-                adminDocPassword = adminDocPassword
-            )
-
-            if (!isValidPassword) {
-                firestore.setActiveCampus(savedCampus)
-                return@withContext LoginResult.Error(
-                    "Mật khẩu không chính xác. Lưu ý mật khẩu phân biệt chữ hoa và chữ thường."
-                )
-            }
-
-            // Cache teachers immediately & persist session and campus
-            firestore.setActiveCampus(foundCampusId)
-            dao.replaceTeachers(mergedTeachers.map { it.toEntity() })
-            preferences.setSelectedCampusId(foundCampusId)
-            preferences.saveLoginSession(matchedTeacher.id, matchedTeacher.email.trim())
-
-            // Run initial incremental sync for current week
-            syncIncremental(targetWeek = null, force = false)
-
-            LoginResult.Success(matchedTeacher)
-        } catch (e: Exception) {
-            LoginResult.Error(
-                "Không thể kết nối máy chủ Firestore (${e.localizedMessage ?: "lỗi mạng"}). Vui lòng kiểm tra kết nối Internet."
+        if (matchedTeacher == null) {
+            return@withContext LoginResult.Error(
+                "Email \"$emailTrimmed\" không tồn tại trong danh sách giáo viên Trường THCS Lê Hữu Lập."
             )
         }
+
+        val savedCampus = firestore.getActiveCampusId()
+        firestore.setActiveCampus(foundCampusId)
+        val adminDocPassword = if (matchedTeacher.isAdminOrBgh) {
+            runCatching { firestore.fetchAdminPassword() }.getOrNull() ?: FirestoreReadOnlyClient.DEFAULT_ADMIN_PASSWORD
+        } else {
+            FirestoreReadOnlyClient.DEFAULT_TEACHER_PASSWORD
+        }
+        firestore.setActiveCampus(savedCampus)
+
+        val isValidPassword = verifyPassword(
+            teacher = matchedTeacher,
+            inputPassword = rawPassword,
+            adminDocPassword = adminDocPassword
+        )
+
+        if (!isValidPassword) {
+            return@withContext LoginResult.Error(
+                "Mật khẩu không chính xác. Lưu ý mật khẩu phân biệt chữ hoa và chữ thường."
+            )
+        }
+
+        // Save session & campus
+        preferences.setSelectedCampusId(foundCampusId)
+        preferences.saveLoginSession(matchedTeacher.id, matchedTeacher.email.trim())
+
+        runCatching { syncIncremental(targetWeek = null, force = false) }
+
+        LoginResult.Success(matchedTeacher)
     }
 
     private fun verifyPassword(
