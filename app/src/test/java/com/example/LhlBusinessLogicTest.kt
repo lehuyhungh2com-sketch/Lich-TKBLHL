@@ -817,4 +817,66 @@ class LhlBusinessLogicTest {
             com.example.data.remote.WeatherCodeMapper.scenic3dIconRes(61, isDay = true)
         )
     }
+
+    @Test
+    fun schoolRepository_mergeAndBuiltInAdmins_preservesTeacherEmailWithoutIdCollision() {
+        val mainTeachers = listOf(
+            Teacher(
+                id = "gv-hung",
+                name = "Lê Huy Hùng",
+                shortName = "Hùng",
+                email = "huyhunglhl@gmail.com",
+                department = "Toán-Tin",
+                mainSubject = "Tin học"
+            )
+        )
+        val secondaryCampusTeachers = listOf(
+            Teacher(
+                id = "gv-hung",
+                name = "Lê Huy Hùng",
+                shortName = "Hùng",
+                email = "lehuyhung.h2com@gmail.com",
+                department = "Quản trị hệ thống",
+                mainSubject = "Tin học"
+            ),
+            Teacher(
+                id = "gv-campus2",
+                name = "Nguyễn Văn B",
+                shortName = "B",
+                email = "b@gmail.com"
+            )
+        )
+
+        val merged = com.example.data.repository.SchoolRepository.mergeTeachersByPriority(
+            listOf(mainTeachers, secondaryCampusTeachers)
+        )
+        assertEquals(2, merged.size)
+        val gvHung = merged.first { it.id == "gv-hung" }
+        assertEquals("huyhunglhl@gmail.com", gvHung.email)
+
+        val withBuiltIn = com.example.data.repository.SchoolRepository.ensureBuiltInAdmins(merged)
+        // Original teacher gv-hung keeps huyhunglhl@gmail.com untouched
+        assertEquals("huyhunglhl@gmail.com", withBuiltIn.first { it.id == "gv-hung" }.email)
+        // Built-in admin lehuyhung.h2com@gmail.com gets a non-colliding ID
+        val builtInAdmin = withBuiltIn.first { it.email == "lehuyhung.h2com@gmail.com" }
+        assertEquals("builtin-gv-hung", builtInAdmin.id)
+        assertTrue(builtInAdmin.isAdminOrBgh)
+
+        // Resolving logged-in teacher by ID + email always returns exact account
+        val resolvedTeacher = com.example.data.repository.SchoolRepository.resolveLoggedInTeacher(
+            teachers = withBuiltIn,
+            loggedInTeacherId = "gv-hung",
+            loggedInEmail = "huyhunglhl@gmail.com"
+        )
+        assertEquals("huyhunglhl@gmail.com", resolvedTeacher?.email)
+        assertEquals("gv-hung", resolvedTeacher?.id)
+
+        val resolvedAdmin = com.example.data.repository.SchoolRepository.resolveLoggedInTeacher(
+            teachers = withBuiltIn,
+            loggedInTeacherId = "gv-hung",
+            loggedInEmail = "lehuyhung.h2com@gmail.com"
+        )
+        assertEquals("lehuyhung.h2com@gmail.com", resolvedAdmin?.email)
+    }
 }
+

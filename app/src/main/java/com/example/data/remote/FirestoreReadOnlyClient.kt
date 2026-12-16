@@ -16,6 +16,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -29,10 +30,12 @@ class FirestoreReadOnlyClient(private val context: Context) {
         const val EXPECTED_PROJECT_ID = "tkbthcslhl-2026"
         const val DEFAULT_ADMIN_PASSWORD = "Admin@123"
         const val DEFAULT_TEACHER_PASSWORD = "Lhl@2026"
+        val ALL_CAMPUS_IDS = listOf("main", "campus-2", "campus-3", "campus-4", "campus-5", "campus-6")
     }
 
+    @Volatile
     private var activeCampusId: String = "main"
-    private val campusConfigsMap = mutableMapOf<String, CampusFirebaseConfig>()
+    private val campusConfigsMap = ConcurrentHashMap<String, CampusFirebaseConfig>()
 
     fun setActiveCampus(campusId: String) {
         activeCampusId = campusId.ifBlank { "main" }
@@ -41,44 +44,70 @@ class FirestoreReadOnlyClient(private val context: Context) {
     fun getActiveCampusId(): String = activeCampusId
 
     fun setCachedCampusConfigs(configs: Map<String, CampusFirebaseConfig>) {
-        campusConfigsMap.clear()
-        campusConfigsMap.putAll(configs)
+        // Update atomically without clearing the map while concurrent readers scan campuses
+        for ((key, value) in configs) {
+            campusConfigsMap[key] = value
+        }
+        val staleKeys = campusConfigsMap.keys.filter { it !in configs }
+        for (stale in staleKeys) {
+            campusConfigsMap.remove(stale)
+        }
+    }
+
+    fun getCachedCampusConfigs(): Map<String, CampusFirebaseConfig> = campusConfigsMap.toMap()
+
+    /**
+     * Always resolves the `[DEFAULT]` FirebaseApp explicitly by name.
+     * NEVER use `FirebaseApp.getApps(context).firstOrNull()` because `FirebaseApp.INSTANCES`
+     * is backed by an `ArrayMap` sorted by name hashCode, so initializing a secondary campus
+     * app can displace `[DEFAULT]` from index 0 and silently redirect `"main"` reads to a
+     * secondary campus project.
+     */
+    private fun getDefaultFirebaseApp(): FirebaseApp? {
+        return runCatching {
+            FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+                ?: FirebaseApp.initializeApp(context)
+        }.getOrNull()
     }
 
     fun isFirebaseConfigured(): Boolean {
-        return getFirestoreOrNull() != null
+        return getDefaultFirebaseApp() != null
     }
 
     fun configuredProjectId(): String? {
         return runCatching {
-            val db = getFirestoreOrNull() ?: return null
-            db.app.options.projectId
+            getDefaultFirebaseApp()?.options?.projectId
         }.getOrNull()
     }
 
-    private fun getFirestoreOrNull(): FirebaseFirestore? {
+    private fun getFirestoreOrNull(campusId: String = activeCampusId): FirebaseFirestore? {
+        val normalizedCampus = campusId.ifBlank { "main" }
         return runCatching {
-            if (activeCampusId == "main" || activeCampusId.isBlank()) {
-                val app = FirebaseApp.getApps(context).firstOrNull()
-                    ?: FirebaseApp.initializeApp(context)
-                    ?: return null
-                FirebaseFirestore.getInstance(app)
+            val mainApp = getDefaultFirebaseApp() ?: return null
+            if (normalizedCampus == "main") {
+                FirebaseFirestore.getInstance(mainApp)
             } else {
-                val config = campusConfigsMap[activeCampusId] ?: return null
-                val appName = "campus_${activeCampusId.replace(Regex("[^a-zA-Z0-9_]"), "_")}"
-                val existingApp = FirebaseApp.getApps(context).firstOrNull { it.name == appName }
-                val app = if (existingApp != null) {
-                    existingApp
-                } else {
-                    val options = FirebaseOptions.Builder()
-                        .setApiKey(config.apiKey)
-                        .setApplicationId(config.appId)
-                        .setProjectId(config.projectId)
-                        .setStorageBucket(config.storageBucket)
-                        .build()
-                    FirebaseApp.initializeApp(context, options, appName)
-                }
+                val config = campusConfigsMap[normalizedCampus]
+                    ?: defaultFallbackConfigs()[normalizedCampus]
+                    ?: return null
                 val dbId = config.firestoreDatabaseId.ifBlank { "(default)" }
+                val isSameProject = config.projectId == mainApp.options.projectId &&
+                    (config.apiKey.isBlank() || config.apiKey == mainApp.options.apiKey)
+                val app = if (isSameProject) {
+                    mainApp
+                } else {
+                    val appName = "campus_${normalizedCampus.replace(Regex("[^a-zA-Z0-9_]"), "_")}"
+                    FirebaseApp.getApps(context).firstOrNull { it.name == appName }
+                        ?: run {
+                            val options = FirebaseOptions.Builder()
+                                .setApiKey(config.apiKey)
+                                .setApplicationId(config.appId)
+                                .setProjectId(config.projectId)
+                                .setStorageBucket(config.storageBucket)
+                                .build()
+                            FirebaseApp.initializeApp(context, options, appName)
+                        }
+                }
                 if (dbId != "(default)") {
                     FirebaseFirestore.getInstance(app, dbId)
                 } else {
@@ -88,16 +117,17 @@ class FirestoreReadOnlyClient(private val context: Context) {
         }.getOrNull()
     }
 
-    private fun requireFirestore(): FirebaseFirestore {
-        return getFirestoreOrNull()
+    private fun requireFirestore(campusId: String = activeCampusId): FirebaseFirestore {
+        val normalizedCampus = campusId.ifBlank { "main" }
+        return getFirestoreOrNull(normalizedCampus)
             ?: throw IllegalStateException(
-                "Phân hiệu $activeCampusId chưa được cấu hình hoặc chưa kích hoạt dữ liệu trên Cloud."
+                "Phân hiệu $normalizedCampus chưa được cấu hình hoặc chưa kích hoạt dữ liệu trên Cloud."
             )
     }
 
     suspend fun fetchCampusFirebaseConfigs(): Map<String, CampusFirebaseConfig> {
         return runCatching {
-            val mainApp = FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context) ?: return defaultFallbackConfigs()
+            val mainApp = getDefaultFirebaseApp() ?: return defaultFallbackConfigs()
             val mainDb = FirebaseFirestore.getInstance(mainApp)
             val doc = runCatching {
                 mainDb.collection("cai_dat_he_thong")
@@ -139,7 +169,7 @@ class FirestoreReadOnlyClient(private val context: Context) {
                     result[campusId] = CampusFirebaseConfig(
                         apiKey = mainOptions.apiKey ?: "",
                         authDomain = mainOptions.applicationId ?: "",
-                        projectId = mainOptions.projectId ?: "tkbthcslhl-2026",
+                        projectId = mainOptions.projectId ?: EXPECTED_PROJECT_ID,
                         storageBucket = mainOptions.storageBucket ?: "",
                         messagingSenderId = "",
                         appId = mainOptions.applicationId ?: "",
@@ -152,10 +182,10 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     private fun defaultFallbackConfigs(): Map<String, CampusFirebaseConfig> {
-        val mainApp = FirebaseApp.getApps(context).firstOrNull()
+        val mainApp = getDefaultFirebaseApp()
         val apiKey = mainApp?.options?.apiKey ?: ""
         val appId = mainApp?.options?.applicationId ?: ""
-        val projectId = mainApp?.options?.projectId ?: "tkbthcslhl-2026"
+        val projectId = mainApp?.options?.projectId ?: EXPECTED_PROJECT_ID
         val storageBucket = mainApp?.options?.storageBucket ?: ""
 
         val map = mutableMapOf<String, CampusFirebaseConfig>()
@@ -173,9 +203,9 @@ class FirestoreReadOnlyClient(private val context: Context) {
         return map
     }
 
-    suspend fun fetchConstraintsConfig(): SchoolConstraintsConfig {
+    suspend fun fetchConstraintsConfig(campusId: String = activeCampusId): SchoolConstraintsConfig {
         val doc = runCatching {
-            requireFirestore()
+            requireFirestore(campusId)
                 .collection("cai_dat_he_thong")
                 .document("constraints_config")
                 .get()
@@ -202,8 +232,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Single-read check against `cai_dat_he_thong/sync_metadata` */
-    suspend fun fetchSyncMetadata(): SyncMetadata {
-        val doc = requireFirestore()
+    suspend fun fetchSyncMetadata(campusId: String = activeCampusId): SyncMetadata {
+        val doc = requireFirestore(campusId)
             .collection("cai_dat_he_thong")
             .document("sync_metadata")
             .get(Source.SERVER)
@@ -222,9 +252,9 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `cai_dat_he_thong/tai_khoan_admin` password field */
-    suspend fun fetchAdminPassword(): String {
+    suspend fun fetchAdminPassword(campusId: String = activeCampusId): String {
         val doc = runCatching {
-            requireFirestore()
+            requireFirestore(campusId)
                 .collection("cai_dat_he_thong")
                 .document("tai_khoan_admin")
                 .get()
@@ -235,14 +265,14 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `schools/thcs_lehuulap` */
-    suspend fun fetchSchoolConfig(): SchoolConfig {
-        val doc = requireFirestore()
+    suspend fun fetchSchoolConfig(campusId: String = activeCampusId): SchoolConfig {
+        val doc = requireFirestore(campusId)
             .collection("schools")
             .document("thcs_lehuulap")
             .get()
             .await()
 
-        val constraints = fetchConstraintsConfig()
+        val constraints = fetchConstraintsConfig(campusId)
 
         if (!doc.exists()) return SchoolConfig(constraints = constraints)
 
@@ -278,14 +308,18 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `teachers` collection */
-    suspend fun fetchTeachers(): List<Teacher> {
-        val snap = requireFirestore().collection("teachers").get().await()
+    suspend fun fetchTeachers(campusId: String = activeCampusId): List<Teacher> {
+        val snap = requireFirestore(campusId).collection("teachers").get().await()
         return snap.documents.map { doc ->
+            val rawEmail = doc.getString("email")?.takeIf { it.isNotBlank() }
+                ?: doc.getString("Email")?.takeIf { it.isNotBlank() }
+                ?: doc.getString("accountEmail")?.takeIf { it.isNotBlank() }
+                ?: ""
             Teacher(
                 id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id,
                 name = doc.getString("name").orEmpty(),
                 shortName = doc.getString("shortName").orEmpty(),
-                email = doc.getString("email").orEmpty(),
+                email = rawEmail.trim(),
                 department = doc.getString("department").orEmpty(),
                 mainSubject = doc.getString("mainSubject").orEmpty(),
                 homeroomClass = doc.getString("homeroomClass")?.takeIf { it.isNotBlank() },
@@ -297,8 +331,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `classes` collection */
-    suspend fun fetchClasses(): List<SchoolClass> {
-        val snap = requireFirestore().collection("classes").get().await()
+    suspend fun fetchClasses(campusId: String = activeCampusId): List<SchoolClass> {
+        val snap = requireFirestore(campusId).collection("classes").get().await()
         return snap.documents.map { doc ->
             SchoolClass(
                 id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id,
@@ -312,8 +346,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `subjects` collection */
-    suspend fun fetchSubjects(): List<Subject> {
-        val snap = requireFirestore().collection("subjects").get().await()
+    suspend fun fetchSubjects(campusId: String = activeCampusId): List<Subject> {
+        val snap = requireFirestore(campusId).collection("subjects").get().await()
         return snap.documents.map { doc ->
             val rawOverride = doc.get("afternoonTeacherOverride") as? Map<*, *>
             val overrideMap = rawOverride?.entries
@@ -335,8 +369,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `assignments` collection */
-    suspend fun fetchAssignments(): List<Assignment> {
-        val snap = requireFirestore().collection("assignments").get().await()
+    suspend fun fetchAssignments(campusId: String = activeCampusId): List<Assignment> {
+        val snap = requireFirestore(campusId).collection("assignments").get().await()
         return snap.documents.map { doc ->
             Assignment(
                 id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id,
@@ -350,35 +384,48 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only filtered query of `timetables` for ONE specific week only (`whereEqualTo("week", weekNumber)`) */
-    suspend fun fetchTimetablesForWeek(weekNumber: Int): List<TimetableSlot> {
-        val snap = requireFirestore()
+    suspend fun fetchTimetablesForWeek(
+        weekNumber: Int,
+        campusId: String = activeCampusId
+    ): List<TimetableSlot> {
+        val normalizedCampus = campusId.ifBlank { "main" }
+        val snap = requireFirestore(normalizedCampus)
             .collection("timetables")
             .whereEqualTo("week", weekNumber)
             .get()
             .await()
 
-        return snap.documents.map { doc -> parseTimetableSlotDoc(doc, defaultWeek = weekNumber) }
+        return snap.documents.map { doc ->
+            parseTimetableSlotDoc(doc, defaultWeek = weekNumber, defaultCampusId = normalizedCampus)
+        }
     }
 
     /** Read-only filtered query of `timetables` for a 4-week monthly cycle using `whereIn("week", weeks)` */
-    suspend fun fetchTimetablesForWeeks(weekNumbers: List<Int>): List<TimetableSlot> {
+    suspend fun fetchTimetablesForWeeks(
+        weekNumbers: List<Int>,
+        campusId: String = activeCampusId
+    ): List<TimetableSlot> {
         val distinctWeeks = weekNumbers.distinct().take(10)
         if (distinctWeeks.isEmpty()) return emptyList()
-        if (distinctWeeks.size == 1) return fetchTimetablesForWeek(distinctWeeks.first())
+        if (distinctWeeks.size == 1) return fetchTimetablesForWeek(distinctWeeks.first(), campusId)
 
-        val snap = requireFirestore()
+        val normalizedCampus = campusId.ifBlank { "main" }
+        val snap = requireFirestore(normalizedCampus)
             .collection("timetables")
             .whereIn("week", distinctWeeks)
             .get()
             .await()
 
         val fallbackWeek = distinctWeeks.first()
-        return snap.documents.map { doc -> parseTimetableSlotDoc(doc, defaultWeek = fallbackWeek) }
+        return snap.documents.map { doc ->
+            parseTimetableSlotDoc(doc, defaultWeek = fallbackWeek, defaultCampusId = normalizedCampus)
+        }
     }
 
     private fun parseTimetableSlotDoc(
         doc: com.google.firebase.firestore.DocumentSnapshot,
-        defaultWeek: Int
+        defaultWeek: Int,
+        defaultCampusId: String
     ): TimetableSlot {
         val rawSession = doc.getString("session")
         val normalizedSession = if (rawSession == "afternoon") "afternoon" else "morning"
@@ -397,13 +444,13 @@ class FirestoreReadOnlyClient(private val context: Context) {
             customLabel = doc.getString("customLabel")?.takeIf { it.isNotBlank() },
             session = normalizedSession,
             actualPeriod = rawActual?.takeIf { it in 1..8 },
-            campusId = doc.getString("campusId")?.takeIf { it.isNotBlank() } ?: activeCampusId
+            campusId = doc.getString("campusId")?.takeIf { it.isNotBlank() } ?: defaultCampusId
         )
     }
 
     /** Read-only fetch of `cai_dat_he_thong/weeks_config` including locked week snapshots */
-    suspend fun fetchWeeksConfig(): List<WeekInfo> {
-        val doc = requireFirestore()
+    suspend fun fetchWeeksConfig(campusId: String = activeCampusId): List<WeekInfo> {
+        val doc = requireFirestore(campusId)
             .collection("cai_dat_he_thong")
             .document("weeks_config")
             .get()
@@ -465,8 +512,8 @@ class FirestoreReadOnlyClient(private val context: Context) {
     }
 
     /** Read-only fetch of `cai_dat_he_thong/deleted_slots` */
-    suspend fun fetchDeletedSlotKeys(): List<String> {
-        val doc = requireFirestore()
+    suspend fun fetchDeletedSlotKeys(campusId: String = activeCampusId): List<String> {
+        val doc = requireFirestore(campusId)
             .collection("cai_dat_he_thong")
             .document("deleted_slots")
             .get()

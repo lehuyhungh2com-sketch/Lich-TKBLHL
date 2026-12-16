@@ -16,6 +16,7 @@ import com.example.data.local.WidgetCornerStyle
 import com.example.data.local.WidgetTextTheme
 import com.example.data.repository.AppUpdateInfo
 import com.example.data.repository.LoginResult
+import com.example.data.repository.SchoolRepository
 import com.example.data.repository.UpdateCheckOutcome
 import com.example.util.ApkInstallHelper
 import java.io.File
@@ -176,7 +177,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val configs = schoolRepo.fetchCampusFirebaseConfigs()
                 cachedCampusConfigsState.value = configs
             }
-            syncNow(force = false)
+            if (prefs.isLoggedIn) {
+                syncNow(force = false)
+            }
         }
     }
 
@@ -274,9 +277,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         schoolRepo.allSlotsFlow,
         prefsRepo.preferencesFlow
     ) { catalog, selectedWeek, selectedWeekSlots, allCachedSlots, prefs ->
-        val currentTeacher = prefs.loggedInTeacherId?.let { id ->
-            catalog.teachers.firstOrNull { it.id == id }
-        }
+        val currentTeacher = SchoolRepository.resolveLoggedInTeacher(
+            teachers = catalog.teachers,
+            loggedInTeacherId = prefs.loggedInTeacherId,
+            loggedInEmail = prefs.loggedInEmail
+        )
         if (currentTeacher == null) {
             WorkloadStatsSummary(selectedWeek = selectedWeek)
         } else {
@@ -365,9 +370,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val selectedWeekSlots = bundle.selectedWeekSlots
         val mwp = bundle.meta
         val prefs = mwp.prefs
-        val currentTeacher = prefs.loggedInTeacherId?.let { id ->
-            catalog.teachers.firstOrNull { it.id == id }
-        }
+        val currentTeacher = SchoolRepository.resolveLoggedInTeacher(
+            teachers = catalog.teachers,
+            loggedInTeacherId = prefs.loggedInTeacherId,
+            loggedInEmail = prefs.loggedInEmail
+        )
         val homeroomClassId = currentTeacher?.let {
             TimetableCalculator.resolveHomeroomClassId(it, catalog.classes)
         }
@@ -659,7 +666,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         startClockTicker()
         refreshWeatherSilently()
-        syncOnStartupIfLoggedIn()
         checkForAppUpdateOnStartup()
     }
 
@@ -668,15 +674,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 clockTickFlow.value = VnDate.today() to VnTime.now()
                 delay(15_000L)
-            }
-        }
-    }
-
-    private fun syncOnStartupIfLoggedIn() {
-        viewModelScope.launch {
-            val prefs = prefsRepo.getSnapshot()
-            if (prefs.isLoggedIn) {
-                syncNow(force = false)
             }
         }
     }
@@ -711,6 +708,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
             when (val result = schoolRepo.login(email, password)) {
                 is LoginResult.Success -> {
+                    val latestConfigs = schoolRepo.getCachedCampusConfigs()
+                    if (latestConfigs.isNotEmpty()) {
+                        cachedCampusConfigsState.value = latestConfigs
+                    }
                     transientStatus.value = transientStatus.value.copy(
                         loginLoading = false,
                         loginError = null,

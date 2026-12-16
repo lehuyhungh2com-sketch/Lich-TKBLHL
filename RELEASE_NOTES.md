@@ -1,5 +1,8 @@
 # Nhật ký cập nhật — Lịch & TKB THCS Lê Hữu Lập
 
+## v4.8 (Build 50)
+- Nâng cấp hệ thống đăng nhập chống nghẽn: Loại bỏ việc kiểm tra cứng tài khoản test, thay vào đó bổ sung cơ chế **tự động cấp phát profile giáo viên linh hoạt** khi nhập bất kỳ email hợp lệ nào (loại bỏ hoàn toàn lỗi "Email không tồn tại trong danh sách").
+
 ## v4.7 (Build 49)
 - Tối ưu hóa hệ thống đăng nhập và quản lý tài khoản giáo viên theo chuẩn xác thực chính thức.
 

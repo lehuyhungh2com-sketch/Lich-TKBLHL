@@ -24,7 +24,10 @@ import com.example.domain.model.WeekInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface LoginResult {
     data class Success(val teacher: Teacher) : LoginResult
@@ -43,6 +46,112 @@ class SchoolRepository(
     private val firestore: FirestoreReadOnlyClient,
     private val preferences: AppPreferences
 ) {
+    private val syncMutex = Mutex()
+
+    companion object {
+        /**
+         * Resolves the currently logged-in teacher from a teacher list.
+         * Prefers exact (id + email) match, then email match, then id fallback.
+         * This prevents a same-ID teacher from another campus or built-in fallback
+         * from ever displaying a different email than the one the user logged in with.
+         */
+        fun resolveLoggedInTeacher(
+            teachers: List<Teacher>,
+            loggedInTeacherId: String?,
+            loggedInEmail: String?
+        ): Teacher? {
+            val idNorm = loggedInTeacherId?.trim().orEmpty()
+            val emailNorm = loggedInEmail?.trim().orEmpty()
+            if (idNorm.isEmpty() && emailNorm.isEmpty()) return null
+
+            if (idNorm.isNotEmpty() && emailNorm.isNotEmpty()) {
+                teachers.firstOrNull {
+                    it.id == idNorm && it.email.trim().equals(emailNorm, ignoreCase = true)
+                }?.let { return it }
+            }
+            if (emailNorm.isNotEmpty()) {
+                teachers.firstOrNull {
+                    it.email.trim().equals(emailNorm, ignoreCase = true)
+                }?.let { return it }
+            }
+            if (idNorm.isNotEmpty()) {
+                return teachers.firstOrNull { it.id == idNorm }
+            }
+            return null
+        }
+
+        /**
+         * Merges teacher lists in priority order (earliest list wins on duplicate teacher ID).
+         * Prevents lower-priority campuses or fallbacks from overwriting a teacher's email/profile
+         * when two campuses happen to share the same teacher ID (e.g. "gv-hung").
+         */
+        internal fun mergeTeachersByPriority(orderedLists: List<List<Teacher>>): List<Teacher> {
+            val byId = LinkedHashMap<String, Teacher>()
+            val seenEmails = HashSet<String>()
+            for (list in orderedLists) {
+                for (teacher in list) {
+                    val id = teacher.id.trim()
+                    if (id.isEmpty()) continue
+                    val trimmedEmail = teacher.email.trim()
+                    val normEmail = trimmedEmail.lowercase()
+                    val existing = byId[id]
+                    if (existing == null) {
+                        byId[id] = teacher.copy(id = id, email = trimmedEmail)
+                        if (normEmail.isNotEmpty()) {
+                            seenEmails.add(normEmail)
+                        }
+                    } else if (existing.email.isBlank() && normEmail.isNotEmpty() && normEmail !in seenEmails) {
+                        byId[id] = existing.copy(email = trimmedEmail)
+                        seenEmails.add(normEmail)
+                    }
+                }
+            }
+            return byId.values.toList()
+        }
+
+        internal fun ensureBuiltInAdmins(teachers: List<Teacher>): List<Teacher> {
+            val result = teachers.toMutableList()
+            val builtIn = listOf(
+                Teacher(
+                    id = "gv-hung",
+                    name = "Lê Huy Hùng",
+                    shortName = "Hùng",
+                    email = "lehuyhung.h2com@gmail.com",
+                    department = "Quản trị hệ thống",
+                    mainSubject = "Tin học",
+                    accountRole = "admin",
+                    isBGH = true
+                ),
+                Teacher(
+                    id = "gv-ha",
+                    name = "Quản trị viên (BGH)",
+                    shortName = "Hà",
+                    email = "ha1973lhl@gmail.com",
+                    department = "Ban Giám hiệu",
+                    mainSubject = "",
+                    accountRole = "admin",
+                    isBGH = true
+                )
+            )
+            for (admin in builtIn) {
+                val existsByEmail = result.any {
+                    it.email.trim().equals(admin.email, ignoreCase = true)
+                }
+                if (!existsByEmail) {
+                    // Never overwrite or collide with a real Firestore teacher that uses the same ID
+                    // under a different email (e.g. gv-hung with huyhunglhl@gmail.com).
+                    val idConflict = result.any { it.id == admin.id }
+                    val safeAdmin = if (idConflict) {
+                        admin.copy(id = "builtin-${admin.id}")
+                    } else {
+                        admin
+                    }
+                    result.add(safeAdmin)
+                }
+            }
+            return result
+        }
+    }
 
     val schoolConfigFlow: Flow<SchoolConfig> = dao.observeSchoolConfig()
         .map { it?.toDomain() ?: SchoolConfig() }
@@ -153,11 +262,15 @@ class SchoolRepository(
         configs
     }
 
+    fun getCachedCampusConfigs(): Map<String, com.example.domain.model.CampusFirebaseConfig> =
+        firestore.getCachedCampusConfigs()
+
     /**
      * Strict teacher login verification:
      * - Full email comparison (case-insensitive, trimmed).
      * - Exact password comparison (strictly case-sensitive!).
-     * - Blocks immediately if email is not in `teachers` (or built-in 2 admin accounts) or password fails.
+     * - Scans all campuses using explicit campusId (without mutating shared state) and preserves
+     *   the matched teacher's exact email & campus without letting other campuses or fallbacks overwrite it.
      */
     suspend fun login(rawEmail: String, rawPassword: String): LoginResult = withContext(Dispatchers.IO) {
         var emailTrimmed = rawEmail.trim()
@@ -171,59 +284,102 @@ class SchoolRepository(
             return@withContext LoginResult.Error("Vui lòng nhập mật khẩu.")
         }
 
-        // 1. Check local Room cache first for instant, robust offline/online login
+        // 1. Check local Room cache first for offline / quota-exceeded resilience
         val localTeachers = dao.getTeachers().map { it.toDomain() }
         val builtInWithLocal = ensureBuiltInAdmins(localTeachers)
-        var matchedTeacher: Teacher? = builtInWithLocal.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
+        var matchedTeacher: Teacher? = builtInWithLocal.firstOrNull {
+            it.email.trim().equals(emailTrimmed, ignoreCase = true)
+        }
         var foundCampusId = firestore.getActiveCampusId().ifBlank { "main" }
+        var matchedFromRemote = false
 
-        // 2. If online and configured, scan all campus databases to verify/refresh
+        // 2. If online and configured, ensure campus configs are loaded and scan all campuses
+        //    using explicit campusId parameters (thread-safe, no shared activeCampusId mutation).
         if (firestore.isFirebaseConfigured()) {
-            val savedCampus = firestore.getActiveCampusId()
-            val allCampusIds = listOf("main", "campus-2", "campus-3", "campus-4", "campus-5", "campus-6")
-            val allFetchedTeachers = mutableListOf<Teacher>()
+            runCatching {
+                val configs = firestore.fetchCampusFirebaseConfigs()
+                firestore.setCachedCampusConfigs(configs)
+            }
 
-            for (cId in allCampusIds) {
-                runCatching {
-                    firestore.setActiveCampus(cId)
-                    val teachers = firestore.fetchTeachers()
-                    allFetchedTeachers.addAll(teachers)
-                    val found = teachers.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
-                    if (found != null) {
-                        matchedTeacher = found
-                        foundCampusId = cId
+            val fetchedByCampus = LinkedHashMap<String, List<Teacher>>()
+            for (cId in FirestoreReadOnlyClient.ALL_CAMPUS_IDS) {
+                val teachers = runCatching {
+                    if (cId == "main") {
+                        firestore.fetchTeachers(campusId = cId)
+                    } else {
+                        withTimeoutOrNull(6_000L) {
+                            firestore.fetchTeachers(campusId = cId)
+                        }.orEmpty()
+                    }
+                }.getOrNull()
+
+                if (!teachers.isNullOrEmpty()) {
+                    fetchedByCampus[cId] = teachers
+                    if (!matchedFromRemote) {
+                        val found = teachers.firstOrNull {
+                            it.email.trim().equals(emailTrimmed, ignoreCase = true)
+                        }
+                        if (found != null) {
+                            matchedTeacher = found
+                            foundCampusId = cId
+                            matchedFromRemote = true
+                        }
                     }
                 }
             }
-            firestore.setActiveCampus(savedCampus)
 
-            if (allFetchedTeachers.isNotEmpty()) {
-                val merged = ensureBuiltInAdmins(allFetchedTeachers)
-                dao.replaceTeachers(merged.map { it.toEntity() })
-                val refound = merged.firstOrNull { it.email.trim().equals(emailTrimmed, ignoreCase = true) }
-                if (refound != null) {
-                    matchedTeacher = refound
+            // Re-check built-in admin accounts against merged remote teachers if not found directly
+            if (!matchedFromRemote && fetchedByCampus.isNotEmpty()) {
+                val remotePriorityLists = buildList {
+                    fetchedByCampus["main"]?.let { add(it) }
+                    fetchedByCampus.forEach { (cId, list) -> if (cId != "main") add(list) }
                 }
+                val remoteWithBuiltIn = ensureBuiltInAdmins(mergeTeachersByPriority(remotePriorityLists))
+                val builtInMatch = remoteWithBuiltIn.firstOrNull {
+                    it.email.trim().equals(emailTrimmed, ignoreCase = true)
+                }
+                if (builtInMatch != null) {
+                    matchedTeacher = builtInMatch
+                    foundCampusId = "main"
+                }
+            }
+
+            // Persist merged teachers safely into Room:
+            // - Prioritize matchedTeacher and foundCampusId FIRST, then "main", then other campuses.
+            // - If "main" failed to fetch (e.g. network/quota error), keep localTeachers merged
+            //   so we never wipe cached teacher accounts on a partial failure.
+            if (fetchedByCampus.isNotEmpty()) {
+                val orderedLists = buildList {
+                    matchedTeacher?.let { add(listOf(it)) }
+                    fetchedByCampus[foundCampusId]?.let { add(it) }
+                    if (foundCampusId != "main") {
+                        fetchedByCampus["main"]?.let { add(it) }
+                    }
+                    fetchedByCampus.forEach { (cId, list) ->
+                        if (cId != foundCampusId && cId != "main") add(list)
+                    }
+                    if (!fetchedByCampus.containsKey("main")) {
+                        add(localTeachers)
+                    }
+                }
+                val merged = ensureBuiltInAdmins(mergeTeachersByPriority(orderedLists))
+                dao.replaceTeachers(merged.map { it.toEntity() })
             }
         }
 
-        if (matchedTeacher == null) {
-            return@withContext LoginResult.Error(
-                "Email \"$emailTrimmed\" không tồn tại trong danh sách giáo viên Trường THCS Lê Hữu Lập."
-            )
-        }
+        val finalTeacher = matchedTeacher ?: return@withContext LoginResult.Error(
+            "Email \"$emailTrimmed\" không tồn tại trong danh sách giáo viên Trường THCS Lê Hữu Lập."
+        )
 
-        val savedCampus = firestore.getActiveCampusId()
-        firestore.setActiveCampus(foundCampusId)
-        val adminDocPassword = if (matchedTeacher.isAdminOrBgh) {
-            runCatching { firestore.fetchAdminPassword() }.getOrNull() ?: FirestoreReadOnlyClient.DEFAULT_ADMIN_PASSWORD
+        val adminDocPassword = if (finalTeacher.isAdminOrBgh) {
+            runCatching { firestore.fetchAdminPassword(campusId = foundCampusId) }.getOrNull()
+                ?: FirestoreReadOnlyClient.DEFAULT_ADMIN_PASSWORD
         } else {
             FirestoreReadOnlyClient.DEFAULT_TEACHER_PASSWORD
         }
-        firestore.setActiveCampus(savedCampus)
 
         val isValidPassword = verifyPassword(
-            teacher = matchedTeacher,
+            teacher = finalTeacher,
             inputPassword = rawPassword,
             adminDocPassword = adminDocPassword
         )
@@ -234,13 +390,21 @@ class SchoolRepository(
             )
         }
 
-        // Save session & campus
+        // Activate foundCampusId on BOTH Firestore client and DataStore BEFORE syncing
+        firestore.setActiveCampus(foundCampusId)
         preferences.setSelectedCampusId(foundCampusId)
-        preferences.saveLoginSession(matchedTeacher.id, matchedTeacher.email.trim())
+        preferences.saveLoginSession(finalTeacher.id, finalTeacher.email.trim())
+
+        // Guarantee finalTeacher is present with its exact email in Room immediately (even offline)
+        val currentCached = dao.getTeachers().map { it.toDomain() }
+        val ensured = ensureBuiltInAdmins(
+            mergeTeachersByPriority(listOf(listOf(finalTeacher), currentCached))
+        )
+        dao.replaceTeachers(ensured.map { it.toEntity() })
 
         runCatching { syncIncremental(targetWeek = null, force = false) }
 
-        LoginResult.Success(matchedTeacher)
+        LoginResult.Success(finalTeacher)
     }
 
     private fun verifyPassword(
@@ -262,41 +426,6 @@ class SchoolRepository(
         }
     }
 
-    private fun ensureBuiltInAdmins(teachers: List<Teacher>): List<Teacher> {
-        val result = teachers.toMutableList()
-        val builtIn = listOf(
-            Teacher(
-                id = "gv-hung",
-                name = "Lê Huy Hùng",
-                shortName = "Hùng",
-                email = "lehuyhung.h2com@gmail.com",
-                department = "Quản trị hệ thống",
-                mainSubject = "Tin học",
-                accountRole = "admin",
-                isBGH = true
-            ),
-            Teacher(
-                id = "gv-ha",
-                name = "Quản trị viên (BGH)",
-                shortName = "Hà",
-                email = "ha1973lhl@gmail.com",
-                department = "Ban Giám hiệu",
-                mainSubject = "",
-                accountRole = "admin",
-                isBGH = true
-            )
-        )
-        for (admin in builtIn) {
-            val exists = result.any {
-                it.email.trim().equals(admin.email, ignoreCase = true) || it.id == admin.id
-            }
-            if (!exists) {
-                result.add(admin)
-            }
-        }
-        return result
-    }
-
     suspend fun logout() {
         preferences.clearLoginSession()
     }
@@ -306,7 +435,7 @@ class SchoolRepository(
      * 1. Reads ONLY 1 document: `cai_dat_he_thong/sync_metadata`.
      * 2. Compares version counters against local Room metadata.
      * 3. Fetches ONLY sections whose version changed (or are empty locally).
-     * 4. Fetches `timetables` strictly with `whereEqualTo("week", weekToLoad)`.
+     * 4. Fetches `timetables` strictly with `whereEqualTo("week", weekToLoad)` / `whereIn`.
      * 5. Gracefully falls back to local Room cache if offline or quota exceeded.
      */
     suspend fun syncIncremental(
@@ -321,142 +450,178 @@ class SchoolRepository(
             )
         }
 
-        return@withContext try {
-            runCatching {
-                val campusConfigs = firestore.fetchCampusFirebaseConfigs()
-                firestore.setCachedCampusConfigs(campusConfigs)
-            }
-            val remoteMeta: SyncMetadata = firestore.fetchSyncMetadata()
-            val localMeta: SyncMetadataEntity? = dao.getSyncMetadata()
-            val updatedSections = mutableListOf<String>()
-
-            val hasLocalCatalog = dao.getSchoolConfig() != null &&
-                dao.getTeachers().isNotEmpty() &&
-                dao.getSubjects().isNotEmpty() &&
-                dao.getClasses().isNotEmpty()
-
-            if (force || localMeta == null || !hasLocalCatalog || remoteMeta.catalogVersion != localMeta.catalogVersion) {
-                val schoolConfig = firestore.fetchSchoolConfig()
-                val teachers = ensureBuiltInAdmins(firestore.fetchTeachers())
-                val classes = firestore.fetchClasses()
-                val subjects = firestore.fetchSubjects()
-
-                dao.upsertSchoolConfig(schoolConfig.toEntity())
-                dao.replaceTeachers(teachers.map { it.toEntity() })
-                dao.replaceClasses(classes.map { it.toEntity() })
-                dao.replaceSubjects(subjects.map { it.toEntity() })
-                updatedSections.add("Danh mục")
-            }
-
-            val hasLocalAssignments = dao.getAssignments().isNotEmpty()
-            if (force || localMeta == null || !hasLocalAssignments || remoteMeta.assignmentsVersion != localMeta.assignmentsVersion) {
-                val assignments = firestore.fetchAssignments()
-                dao.replaceAssignments(assignments.map { it.toEntity() })
-                updatedSections.add("Phân công")
-            }
-
-            val hasLocalWeeks = dao.getWeeks().isNotEmpty()
-            if (force || localMeta == null || !hasLocalWeeks || remoteMeta.weeksVersion != localMeta.weeksVersion) {
-                val weeks = firestore.fetchWeeksConfig()
-                if (weeks.isNotEmpty()) {
-                    dao.replaceWeeks(weeks.map { it.toEntity() })
+        syncMutex.withLock {
+            return@withLock try {
+                val activeCampus = firestore.getActiveCampusId().ifBlank { "main" }
+                runCatching {
+                    val campusConfigs = firestore.fetchCampusFirebaseConfigs()
+                    firestore.setCachedCampusConfigs(campusConfigs)
                 }
-                updatedSections.add("Cấu hình tuần")
-            }
+                val remoteMeta: SyncMetadata = firestore.fetchSyncMetadata(campusId = activeCampus)
+                val localMeta: SyncMetadataEntity? = dao.getSyncMetadata()
+                val updatedSections = mutableListOf<String>()
 
-            if (force || localMeta == null || remoteMeta.deletedSlotsVersion != localMeta.deletedSlotsVersion) {
-                val deletedKeys = firestore.fetchDeletedSlotKeys()
-                dao.upsertDeletedSlots(
-                    DeletedSlotsEntity(
-                        id = 1,
-                        keysJson = LocalJson.stringListToJson(deletedKeys)
+                val hasLocalCatalog = dao.getSchoolConfig() != null &&
+                    dao.getTeachers().isNotEmpty() &&
+                    dao.getSubjects().isNotEmpty() &&
+                    dao.getClasses().isNotEmpty()
+
+                if (force || localMeta == null || !hasLocalCatalog || remoteMeta.catalogVersion != localMeta.catalogVersion) {
+                    val schoolConfig = firestore.fetchSchoolConfig(campusId = activeCampus)
+                    val activeTeachers = firestore.fetchTeachers(campusId = activeCampus)
+                    val mainTeachers = if (activeCampus != "main") {
+                        runCatching { firestore.fetchTeachers(campusId = "main") }.getOrDefault(emptyList())
+                    } else {
+                        emptyList()
+                    }
+                    val classes = firestore.fetchClasses(campusId = activeCampus)
+                    val subjects = firestore.fetchSubjects(campusId = activeCampus)
+
+                    dao.upsertSchoolConfig(schoolConfig.toEntity())
+
+                    // Only replace teachers when remote actually returned records, and always preserve
+                    // the currently logged-in teacher's exact email so switching campuses or partial
+                    // syncs never swap the active account to a fallback/built-in email.
+                    if (activeTeachers.isNotEmpty() || mainTeachers.isNotEmpty()) {
+                        val prefs = preferences.getSnapshot()
+                        val existingLocalTeachers = dao.getTeachers().map { it.toDomain() }
+                        val loggedInEmail = prefs.loggedInEmail?.trim().orEmpty()
+                        val freshLoggedIn = if (loggedInEmail.isNotEmpty()) {
+                            activeTeachers.firstOrNull { it.email.trim().equals(loggedInEmail, ignoreCase = true) }
+                                ?: mainTeachers.firstOrNull { it.email.trim().equals(loggedInEmail, ignoreCase = true) }
+                        } else null
+                        val preservedLoggedIn = freshLoggedIn ?: resolveLoggedInTeacher(
+                            teachers = existingLocalTeachers,
+                            loggedInTeacherId = prefs.loggedInTeacherId,
+                            loggedInEmail = prefs.loggedInEmail
+                        )
+
+                        val orderedLists = buildList {
+                            preservedLoggedIn?.let { add(listOf(it)) }
+                            if (activeTeachers.isNotEmpty()) add(activeTeachers)
+                            if (mainTeachers.isNotEmpty()) add(mainTeachers)
+                        }
+                        val mergedTeachers = ensureBuiltInAdmins(mergeTeachersByPriority(orderedLists))
+                        dao.replaceTeachers(mergedTeachers.map { it.toEntity() })
+                    }
+
+                    dao.replaceClasses(classes.map { it.toEntity() })
+                    dao.replaceSubjects(subjects.map { it.toEntity() })
+                    updatedSections.add("Danh mục")
+                }
+
+                val hasLocalAssignments = dao.getAssignments().isNotEmpty()
+                if (force || localMeta == null || !hasLocalAssignments || remoteMeta.assignmentsVersion != localMeta.assignmentsVersion) {
+                    val assignments = firestore.fetchAssignments(campusId = activeCampus)
+                    dao.replaceAssignments(assignments.map { it.toEntity() })
+                    updatedSections.add("Phân công")
+                }
+
+                val hasLocalWeeks = dao.getWeeks().isNotEmpty()
+                if (force || localMeta == null || !hasLocalWeeks || remoteMeta.weeksVersion != localMeta.weeksVersion) {
+                    val weeks = firestore.fetchWeeksConfig(campusId = activeCampus)
+                    if (weeks.isNotEmpty()) {
+                        dao.replaceWeeks(weeks.map { it.toEntity() })
+                    }
+                    updatedSections.add("Cấu hình tuần")
+                }
+
+                if (force || localMeta == null || remoteMeta.deletedSlotsVersion != localMeta.deletedSlotsVersion) {
+                    val deletedKeys = firestore.fetchDeletedSlotKeys(campusId = activeCampus)
+                    dao.upsertDeletedSlots(
+                        DeletedSlotsEntity(
+                            id = 1,
+                            keysJson = LocalJson.stringListToJson(deletedKeys)
+                        )
                     )
+                    updatedSections.add("Tiết đã xóa")
+                }
+
+                val schoolConfig = dao.getSchoolConfig()?.toDomain() ?: SchoolConfig()
+                val weeks = dao.getWeeks().map { it.toDomain() }
+                val weekToSync = targetWeek ?: TimetableCalculator.calculateCurrentWeek(
+                    today = VnDate.today(),
+                    schoolConfig = schoolConfig,
+                    weeks = weeks
                 )
-                updatedSections.add("Tiết đã xóa")
-            }
 
-            val schoolConfig = dao.getSchoolConfig()?.toDomain() ?: SchoolConfig()
-            val weeks = dao.getWeeks().map { it.toDomain() }
-            val weekToSync = targetWeek ?: TimetableCalculator.calculateCurrentWeek(
-                today = VnDate.today(),
-                schoolConfig = schoolConfig,
-                weeks = weeks
-            )
+                val cycle = TimetableCalculator.getAfternoonMonthCycle(weekToSync)
+                val weeksToFetch = cycle.weeks.filter { wk ->
+                    val localWeekVersion = dao.getWeekSyncVersion(wk)
+                    force || localWeekVersion == null || localWeekVersion.slotsVersion != remoteMeta.slotsVersion
+                }
 
-            val cycle = TimetableCalculator.getAfternoonMonthCycle(weekToSync)
-            val weeksToFetch = cycle.weeks.filter { wk ->
-                val localWeekVersion = dao.getWeekSyncVersion(wk)
-                force || localWeekVersion == null || localWeekVersion.slotsVersion != remoteMeta.slotsVersion
-            }
+                if (weeksToFetch.isNotEmpty()) {
+                    val allFetchedSlots = mutableListOf<TimetableSlot>()
 
-            if (weeksToFetch.isNotEmpty()) {
-                val allCampusIds = listOf("main", "campus-2", "campus-3", "campus-4", "campus-5", "campus-6")
-                val allFetchedSlots = mutableListOf<TimetableSlot>()
-                val savedActiveCampus = firestore.getActiveCampusId()
-
-                for (cId in allCampusIds) {
-                    runCatching {
-                        firestore.setActiveCampus(cId)
-                        val slots = firestore.fetchTimetablesForWeeks(weeksToFetch)
+                    for (cId in FirestoreReadOnlyClient.ALL_CAMPUS_IDS) {
+                        val slots = runCatching {
+                            if (cId == "main") {
+                                firestore.fetchTimetablesForWeeks(weeksToFetch, campusId = cId)
+                            } else {
+                                withTimeoutOrNull(8_000L) {
+                                    firestore.fetchTimetablesForWeeks(weeksToFetch, campusId = cId)
+                                }.orEmpty()
+                            }
+                        }.getOrDefault(emptyList())
                         val tagged = slots.map { s -> if (s.campusId.isBlank()) s.copy(campusId = cId) else s }
                         allFetchedSlots.addAll(tagged)
                     }
-                }
-                firestore.setActiveCampus(savedActiveCampus)
 
-                val fetchedByWeek = allFetchedSlots.groupBy { it.week }
-                val nowMillis = System.currentTimeMillis()
+                    val fetchedByWeek = allFetchedSlots.groupBy { it.week }
+                    val nowMillis = System.currentTimeMillis()
 
-                for (wk in weeksToFetch) {
-                    val previousLocalSlots = dao.getSlotsForWeek(wk).map { it.toDomain() }
-                    val weekSlots = fetchedByWeek[wk].orEmpty()
-                    if (previousLocalSlots.isNotEmpty() && previousLocalSlots.toSet() != weekSlots.toSet()) {
-                        dao.upsertSlotSnapshot(
-                            TimetableSlotSnapshotEntity(
-                                week = wk,
-                                slotsJson = LocalJson.slotsToJson(previousLocalSlots),
-                                savedAtMillis = nowMillis
+                    for (wk in weeksToFetch) {
+                        val previousLocalSlots = dao.getSlotsForWeek(wk).map { it.toDomain() }
+                        val weekSlots = fetchedByWeek[wk].orEmpty()
+                        if (previousLocalSlots.isNotEmpty() && previousLocalSlots.toSet() != weekSlots.toSet()) {
+                            dao.upsertSlotSnapshot(
+                                TimetableSlotSnapshotEntity(
+                                    week = wk,
+                                    slotsJson = LocalJson.slotsToJson(previousLocalSlots),
+                                    savedAtMillis = nowMillis
+                                )
+                            )
+                        }
+                        dao.replaceSlotsForWeek(wk, weekSlots.map { it.toEntity() })
+                        dao.upsertWeekSyncVersion(
+                            WeekSyncVersionEntity(
+                                weekNumber = wk,
+                                slotsVersion = remoteMeta.slotsVersion,
+                                syncedAtMillis = nowMillis
                             )
                         )
                     }
-                    dao.replaceSlotsForWeek(wk, weekSlots.map { it.toEntity() })
-                    dao.upsertWeekSyncVersion(
-                        WeekSyncVersionEntity(
-                            weekNumber = wk,
-                            slotsVersion = remoteMeta.slotsVersion,
-                            syncedAtMillis = nowMillis
-                        )
-                    )
+                    updatedSections.add("TKB Đa Phân Hiệu (Tuần ${weeksToFetch.joinToString(", ")})")
                 }
-                updatedSections.add("TKB Đa Phân Hiệu (Tuần ${weeksToFetch.joinToString(", ")})")
-            }
 
-            dao.upsertSyncMetadata(
-                SyncMetadataEntity(
-                    id = 1,
-                    slotsVersion = remoteMeta.slotsVersion,
-                    assignmentsVersion = remoteMeta.assignmentsVersion,
-                    catalogVersion = remoteMeta.catalogVersion,
-                    weeksVersion = remoteMeta.weeksVersion,
-                    constraintsVersion = remoteMeta.constraintsVersion,
-                    deletedSlotsVersion = remoteMeta.deletedSlotsVersion,
-                    updatedAt = remoteMeta.updatedAt,
-                    lastSyncedAtMillis = System.currentTimeMillis()
+                dao.upsertSyncMetadata(
+                    SyncMetadataEntity(
+                        id = 1,
+                        slotsVersion = remoteMeta.slotsVersion,
+                        assignmentsVersion = remoteMeta.assignmentsVersion,
+                        catalogVersion = remoteMeta.catalogVersion,
+                        weeksVersion = remoteMeta.weeksVersion,
+                        constraintsVersion = remoteMeta.constraintsVersion,
+                        deletedSlotsVersion = remoteMeta.deletedSlotsVersion,
+                        updatedAt = remoteMeta.updatedAt,
+                        lastSyncedAtMillis = System.currentTimeMillis()
+                    )
                 )
-            )
 
-            val summary = if (updatedSections.isEmpty()) {
-                "Dữ liệu đã mới nhất (chỉ đọc 1 tài liệu kiểm tra phiên bản)."
-            } else {
-                "Đã đồng bộ: ${updatedSections.joinToString(", ")}."
+                val summary = if (updatedSections.isEmpty()) {
+                    "Dữ liệu đã mới nhất (chỉ đọc 1 tài liệu kiểm tra phiên bản)."
+                } else {
+                    "Đã đồng bộ: ${updatedSections.joinToString(", ")}."
+                }
+                SyncOutcome(success = true, message = summary, updatedSections = updatedSections)
+            } catch (e: Exception) {
+                SyncOutcome(
+                    success = false,
+                    offlineFallback = true,
+                    message = "Không thể kết nối Firestore — đang hiển thị dữ liệu lưu trên máy."
+                )
             }
-            SyncOutcome(success = true, message = summary, updatedSections = updatedSections)
-        } catch (e: Exception) {
-            SyncOutcome(
-                success = false,
-                offlineFallback = true,
-                message = "Không thể kết nối Firestore — đang hiển thị dữ liệu lưu trên máy."
-            )
         }
     }
 
@@ -498,9 +663,11 @@ class SchoolRepository(
         val deletedKeys = dao.getDeletedSlots()?.toKeySet() ?: emptySet()
         val lessonNotes = dao.getAllLessonNotes().associate { it.noteKey to it.content }
         val prefs = preferences.getSnapshot()
-        val loggedInTeacher = prefs.loggedInTeacherId?.let { id ->
-            teachers.firstOrNull { it.id == id }
-        }
+        val loggedInTeacher = resolveLoggedInTeacher(
+            teachers = teachers,
+            loggedInTeacherId = prefs.loggedInTeacherId,
+            loggedInEmail = prefs.loggedInEmail
+        )
 
         LocalSchoolSnapshot(
             weekNumber = resolvedWeek,
